@@ -4,7 +4,7 @@
 
 ## Текущий этап
 
-Проектирование. Основные решения зафиксированы в [docs/design.md](docs/design.md).
+Проектирование завершено, начата разработка. Основные решения зафиксированы в [docs/design.md](docs/design.md).
 
 ## Стек (предварительно)
 
@@ -14,12 +14,13 @@
 - Leaflet + OpenStreetMap
 - Bootstrap 5
 - xUnit, WebApplicationFactory, NBomber
-- Docker Compose + Caddy, GitHub Actions
+- MonsterASP.NET Free (сайт и PostgreSQL), запасной вариант — VDS; GitHub Actions
 
 ## Структура
 
 - `docs/design.md` — требования, архитектура, модель данных, интеграционный интерфейс, план тестирования.
 - `TaxiPark.sln` — каркас решения из 5 проектов (`Core`, `Infrastructure`, `Distance`, `Web`, тесты). Создан и проверен сборкой.
+- Модуль расстояний: Хаверсин, равнопромежуточная проекция, манхэттенское и евклидово (хорда) расстояния, расчёт по треку; 22 модульных теста проходят.
 - Дальше: подключение PostgreSQL/EF Core, Identity, доменные сущности и сценарии заказа.
 
 ## Запуск

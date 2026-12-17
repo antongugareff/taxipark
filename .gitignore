@@ -20,5 +20,9 @@ appsettings.*.local.json
 .env
 .env.local
 
+# Test results
+**/TestResults/
+*.trx
+
 # Logs
 *.log
