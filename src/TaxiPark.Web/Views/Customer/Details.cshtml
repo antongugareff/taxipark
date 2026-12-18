@@ -1,0 +1,164 @@
+@model Order
+@{
+    ViewData["Title"] = "Заказ";
+    var driverName = ViewBag.DriverName as string;
+    var canCancel = Model.Status is not (OrderStatus.InProgress or OrderStatus.Completed or OrderStatus.Cancelled);
+    var driverPosition = ViewBag.DriverPosition as DriverOnMapInfo;
+    var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    MapMarker? marker = driverPosition is null
+        ? null
+        : new MapMarker(
+            driverPosition.DriverId,
+            driverPosition.FullName,
+            driverPosition.CarModel,
+            driverPosition.PlateNumber,
+            driverPosition.Latitude,
+            driverPosition.Longitude);
+
+    var mapData = new
+    {
+        orderId = Model.Id,
+        assignedDriverId = Model.AssignedDriverId,
+        pickup = new[] { Model.PickupLatitude, Model.PickupLongitude },
+        dropoff = new[] { Model.DropoffLatitude, Model.DropoffLongitude },
+        driver = marker
+    };
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Заказ #@Model.Id.ToString("N").Substring(0, 8)</h1>
+        <p class="text-muted mb-0">Создан @Model.CreatedAtUtc.ToVolskTime()</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
+        @if (canCancel)
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Отменить заказ?');">
+                <button type="submit" class="btn btn-outline-danger">Отменить</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Карта</h2>
+        <div id="customer-map" class="rounded border" style="height: 360px;"></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-3">
+                    <h2 class="h5 mb-0">Маршрут</h2>
+                    <span class="badge @Model.Status.ToBadgeClass() fs-6">@Model.Status.ToRussian()</span>
+                </div>
+                <div class="mb-3">
+                    <div class="small text-muted">Посадка</div>
+                    <div class="fw-semibold">@(Model.PickupAddress ?? "Адрес не указан")</div>
+                    <div class="small text-muted">@Model.PickupLatitude.ToString("0.000000"), @Model.PickupLongitude.ToString("0.000000")</div>
+                </div>
+                <div>
+                    <div class="small text-muted">Высадка</div>
+                    <div class="fw-semibold">@(Model.DropoffAddress ?? "Адрес не указан")</div>
+                    <div class="small text-muted">@Model.DropoffLatitude.ToString("0.000000"), @Model.DropoffLongitude.ToString("0.000000")</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">История статусов</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Время</th>
+                                <th>Статус</th>
+                                <th>Комментарий</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var history in Model.StatusHistory.OrderBy(item => item.ChangedAtUtc))
+                            {
+                                <tr>
+                                    <td class="text-nowrap small">@history.ChangedAtUtc.ToVolskTime()</td>
+                                    <td><span class="badge @history.Status.ToBadgeClass()">@history.Status.ToRussian()</span></td>
+                                    <td class="small text-muted">@history.Comment</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Стоимость</h2>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Тариф</span>
+                    <span>@Model.Tariff.Name</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Предварительное расстояние</span>
+                    <span>@Model.EstimatedDistanceMeters.FormatMeters()</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Предварительная стоимость</span>
+                    <span>@Model.EstimatedPrice.ToString("0.00") ₽</span>
+                </div>
+                @if (Model.FinalPrice is not null)
+                {
+                    <hr />
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Фактическое расстояние</span>
+                        <span>@Model.FinalDistanceMeters.FormatMeters()</span>
+                    </div>
+                    <div class="d-flex justify-content-between fw-semibold">
+                        <span>Итоговая стоимость</span>
+                        <span>@Model.FinalPrice.Value.ToString("0.00") ₽</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Водитель</h2>
+                @if (Model.AssignedDriver is null)
+                {
+                    <p class="text-muted mb-0">Водитель ещё не назначен.</p>
+                }
+                else
+                {
+                    <div class="fw-semibold">@(driverName ?? "Водитель")</div>
+                    <div class="text-muted">@Model.AssignedDriver.Car?.Model @Model.AssignedDriver.Car?.PlateNumber</div>
+                    @if (Model.Trip is not null)
+                    {
+                        <hr />
+                        <div class="small text-muted">
+                            Поездка начата @Model.Trip.StartedAtUtc.ToVolskTime()
+                            @if (Model.Trip.CompletedAtUtc is not null)
+                            {
+                                <text>, завершена @Model.Trip.CompletedAtUtc.Value.ToVolskTime()</text>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        window.customerMap = @Html.Raw(JsonSerializer.Serialize(mapData, jsonOptions));
+    </script>
+    <script src="~/js/customer-map.js" asp-append-version="true"></script>
+}

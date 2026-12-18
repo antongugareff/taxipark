@@ -1,0 +1,133 @@
+@model DriverDashboardViewModel
+@{
+    ViewData["Title"] = "Линия водителя";
+    var driver = Model.Driver;
+    var order = Model.Order;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Линия водителя</h1>
+        <p class="text-muted mb-0">
+            @if (driver?.IsOnline == true)
+            {
+                <text>Вы на линии, заказы могут быть назначены.</text>
+            }
+            else
+            {
+                <text>Вы не на линии.</text>
+            }
+        </p>
+    </div>
+    @if (driver is not null)
+    {
+        <span class="badge @(driver.IsOnline ? "bg-success" : "bg-secondary") fs-6">
+            @(driver.IsOnline ? "На линии" : "Не на линии")
+        </span>
+    }
+</div>
+
+@if (driver is null)
+{
+    <div class="alert alert-danger">Профиль водителя не найден. Обратитесь к администратору.</div>
+}
+else
+{
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="small text-muted">Автомобиль</div>
+                <div class="fw-semibold">@(driver.Car?.Model ?? "не назначен") @driver.Car?.PlateNumber</div>
+            </div>
+            <form asp-action="ToggleOnline" method="post" class="d-inline">
+                <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
+                <button type="submit" class="btn @(driver.IsOnline ? "btn-outline-danger" : "btn-success")">
+                    @(driver.IsOnline ? "Уйти с линии" : "Выйти на линию")
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Геолокация</h2>
+                <span id="geoBadge" class="badge bg-secondary">не активна</span>
+            </div>
+            <p id="geoStatus" class="small text-muted mb-2">Отслеживание включается автоматически при выходе на линию.</p>
+            <div class="progress d-none" id="geoProgress" role="progressbar" aria-label="Передача координат">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+            </div>
+        </div>
+    </div>
+
+    @if (order is null)
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-5">
+                <h2 class="h5">Активного заказа нет</h2>
+                <p class="text-muted mb-0">Когда диспетчер назначит заказ, он появится здесь.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div>
+                        <h2 class="h5 mb-1">Заказ #@order.Id.ToString("N").Substring(0, 8)</h2>
+                        <div class="text-muted">@order.CustomerName, @order.CustomerPhone</div>
+                    </div>
+                    <span class="badge @order.Status.ToBadgeClass() fs-6">@order.Status.ToRussian()</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="small text-muted">Посадка</div>
+                        <div class="fw-semibold">@(order.PickupAddress ?? "—")</div>
+                        <div class="small text-muted">@order.PickupLatitude.ToString("0.000000"), @order.PickupLongitude.ToString("0.000000")</div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted">Высадка</div>
+                        <div class="fw-semibold">@(order.DropoffAddress ?? "—")</div>
+                        <div class="small text-muted">@order.DropoffLatitude.ToString("0.000000"), @order.DropoffLongitude.ToString("0.000000")</div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if (order.Status == OrderStatus.Assigned)
+                    {
+                        <form asp-action="EnRoute" asp-route-id="@order.Id" method="post">
+                            <button type="submit" class="btn btn-primary">Выехал к клиенту</button>
+                        </form>
+                    }
+                    @if (order.Status == OrderStatus.DriverEnRoute)
+                    {
+                        <form asp-action="Arrived" asp-route-id="@order.Id" method="post">
+                            <button type="submit" class="btn btn-warning">Прибыл</button>
+                        </form>
+                    }
+                    @if (order.Status == OrderStatus.Arrived)
+                    {
+                        <form asp-action="StartTrip" asp-route-id="@order.Id" method="post">
+                            <button type="submit" class="btn btn-primary">Начать поездку</button>
+                        </form>
+                    }
+                    @if (order.Status == OrderStatus.InProgress)
+                    {
+                        <form asp-action="CompleteTrip" asp-route-id="@order.Id" method="post">
+                            <button type="submit" class="btn btn-success">Завершить поездку</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>window.driverOnline = @(Model.Driver?.IsOnline == true ? "true" : "false");</script>
+    <script src="~/js/driver-geo.js" asp-append-version="true"></script>
+}

@@ -1,8 +1,101 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Главная";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<section class="bg-white border rounded-4 shadow-sm p-4 p-md-5 mb-4">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-7">
+            <span class="badge bg-primary-subtle text-primary-emphasis mb-2">Таксопарк · Вольск</span>
+            <h1 class="display-6 fw-semibold mb-3">Автоматизация заказов, поездок и отслеживания водителей</h1>
+            <p class="lead text-muted mb-4">
+                Единая веб-система для приёма заказов, назначения водителей, расчёта расстояния и
+                контроля местоположения машин на карте.
+            </p>
+
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <p class="mb-3">Вы вошли как <strong>@User.Identity.Name</strong>.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (User.IsInRole(RoleNames.Admin))
+                    {
+                        <a class="btn btn-primary" asp-controller="Admin" asp-action="Index">Открыть администрирование</a>
+                    }
+                    @if (User.IsInRole(RoleNames.Dispatcher))
+                    {
+                        <a class="btn btn-primary" asp-controller="Dispatcher" asp-action="Index">Открыть диспетчерскую</a>
+                    }
+                    @if (User.IsInRole(RoleNames.Driver))
+                    {
+                        <a class="btn btn-primary" asp-controller="Driver" asp-action="Index">Открыть линию водителя</a>
+                    }
+                    @if (User.IsInRole(RoleNames.Customer))
+                    {
+                        <a class="btn btn-primary" asp-controller="Customer" asp-action="Index">Открыть кабинет клиента</a>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-primary btn-lg" asp-controller="Account" asp-action="Login">Войти</a>
+                    <a class="btn btn-outline-secondary btn-lg" asp-controller="Account" asp-action="Register">Регистрация клиента</a>
+                </div>
+            }
+        </div>
+        <div class="col-lg-5">
+            <div class="row g-3">
+                <div class="col-6">
+                    <div class="border rounded-3 p-3 h-100 bg-light">
+                        <div class="fs-3 fw-semibold">GPS</div>
+                        <div class="small text-muted">Геолокация водителя и трек поездки</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="border rounded-3 p-3 h-100 bg-light">
+                        <div class="fs-3 fw-semibold">SQL</div>
+                        <div class="small text-muted">PostgreSQL, история заказов и статусов</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="border rounded-3 p-3 h-100 bg-light">
+                        <div class="fs-3 fw-semibold">Live</div>
+                        <div class="small text-muted">Обновления карты через SignalR</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="border rounded-3 p-3 h-100 bg-light">
+                        <div class="fs-3 fw-semibold">4×</div>
+                        <div class="small text-muted">Метода расчёта расстояния</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Клиентам</h2>
+                <p class="text-muted mb-0">Заказ по точкам на карте, предварительная стоимость, статус и положение машины.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Диспетчерам</h2>
+                <p class="text-muted mb-0">Очередь заказов, карта свободных водителей и назначение ближайшего экипажа.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Водителям</h2>
+                <p class="text-muted mb-0">Текущий заказ, статусы поездки и передача геопозиции с телефона.</p>
+            </div>
+        </div>
+    </div>
 </div>

@@ -1,0 +1,95 @@
+@model CreateOrderViewModel
+@{
+    ViewData["Title"] = "Новый заказ";
+}
+
+<div class="d-flex justify-content-between align-items-center my-4">
+    <div>
+        <h1 class="h3 mb-1">Новый заказ</h1>
+        <p class="text-muted mb-0">Укажите точки посадки и высадки, затем выберите тариф.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <form asp-action="Create" method="post">
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="TariffId" class="form-label"></label>
+                        <select asp-for="TariffId" class="form-select">
+                            @foreach (var tariff in Model.Tariffs)
+                            {
+                                <option value="@tariff.Id" selected="@(tariff.Id == Model.TariffId)">
+                                    @tariff.Name — @tariff.BaseFee.ToString("0") ₽ + @tariff.PerKmRate.ToString("0") ₽/км
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="TariffId" class="text-danger small"></span>
+                    </div>
+
+                    <partial name="_MapPicker" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label asp-for="PickupLatitude" class="form-label"></label>
+                            <input asp-for="PickupLatitude" class="form-control" step="0.000001" />
+                            <span asp-validation-for="PickupLatitude" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="PickupLongitude" class="form-label"></label>
+                            <input asp-for="PickupLongitude" class="form-control" step="0.000001" />
+                            <span asp-validation-for="PickupLongitude" class="text-danger small"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="PickupAddress" class="form-label"></label>
+                            <input asp-for="PickupAddress" class="form-control" />
+                            <span asp-validation-for="PickupAddress" class="text-danger small"></span>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label asp-for="DropoffLatitude" class="form-label"></label>
+                            <input asp-for="DropoffLatitude" class="form-control" step="0.000001" />
+                            <span asp-validation-for="DropoffLatitude" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="DropoffLongitude" class="form-label"></label>
+                            <input asp-for="DropoffLongitude" class="form-control" step="0.000001" />
+                            <span asp-validation-for="DropoffLongitude" class="text-danger small"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="DropoffAddress" class="form-label"></label>
+                            <input asp-for="DropoffAddress" class="form-control" />
+                            <span asp-validation-for="DropoffAddress" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary mt-4">Создать заказ</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5">Как это работает</h2>
+                <ol class="text-muted small mb-0">
+                    <li>Вы выбираете точки на карте (пока координатами) и тариф.</li>
+                    <li>Система считает предварительное расстояние по Хаверсину и стоимость.</li>
+                    <li>Диспетчер назначает свободного водителя.</li>
+                    <li>Водитель передаёт геопозицию, а вы видите статус и машину.</li>
+                    <li>После поездки итоговая стоимость считается по фактическому треку.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/map-picker.js" asp-append-version="true"></script>
+}

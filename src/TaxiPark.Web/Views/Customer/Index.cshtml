@@ -1,0 +1,66 @@
+@model List<Order>
+@{
+    ViewData["Title"] = "Мои заказы";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Мои заказы</h1>
+        <p class="text-muted mb-0">История поездок и текущие заявки.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">Новый заказ</a>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h5">Заказов пока нет</h2>
+            <p class="text-muted mb-3">Создайте первый заказ — укажите точки на карте и выберите тариф.</p>
+            <a class="btn btn-primary" asp-action="Create">Создать заказ</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Номер</th>
+                        <th>Создан</th>
+                        <th>Маршрут</th>
+                        <th>Статус</th>
+                        <th class="text-end">Стоимость</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in Model)
+                    {
+                        <tr>
+                            <td class="text-nowrap">#@order.Id.ToString("N").Substring(0, 8)</td>
+                            <td class="text-nowrap small">@order.CreatedAtUtc.ToVolskTime()</td>
+                            <td>
+                                <div>@(order.PickupAddress ?? $"{order.PickupLatitude:0.000000}, {order.PickupLongitude:0.000000}")</div>
+                                <div class="text-muted small">→ @(order.DropoffAddress ?? $"{order.DropoffLatitude:0.000000}, {order.DropoffLongitude:0.000000}")</div>
+                            </td>
+                            <td><span class="badge @order.Status.ToBadgeClass()">@order.Status.ToRussian()</span></td>
+                            <td class="text-end text-nowrap">
+                                @((order.FinalPrice ?? order.EstimatedPrice).ToString("0.00")) ₽
+                                @if (order.FinalPrice is null)
+                                {
+                                    <div class="small text-muted">предварительно</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@order.Id">Открыть</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

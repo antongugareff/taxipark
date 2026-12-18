@@ -1,8 +1,20 @@
+using System.Globalization;
 using EFCore.NamingConventions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using TaxiPark.Core.Abstractions;
+using TaxiPark.Distance;
 using TaxiPark.Infrastructure.Identity;
 using TaxiPark.Infrastructure.Persistence;
+using TaxiPark.Web.Hubs;
+using TaxiPark.Web.Services;
+
+// Coordinates and money are exchanged with JavaScript and the database in
+// invariant format (dot decimals). The UI is still Russian.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("ru-RU");
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru-RU");
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,9 +50,21 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<DriverService>();
+builder.Services.AddScoped<TrackingService>();
+builder.Services.AddSingleton<IDistanceCalculator, DistanceCalculator>();
+builder.Services.AddSingleton<SimulationService>();
+builder.Services.AddSignalR();
+
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    await DbInitializer.InitializeAsync(scope.ServiceProvider);
+}
 
 if (!app.Environment.IsDevelopment())
 {
@@ -58,5 +82,7 @@ app.MapControllerRoute(
         name: "default",
         pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
+
+app.MapHub<TrackingHub>("/hubs/tracking");
 
 app.Run();

@@ -1,0 +1,197 @@
+@using System.Text.Json
+@model TestPanelViewModel
+@{
+    ViewData["Title"] = "Тестовая панель";
+    var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+}
+
+<div class="my-4">
+    <h1 class="h3 mb-1">Тестовая панель</h1>
+    <p class="text-muted mb-0">Симуляция движения водителей и сравнение методов расчёта расстояния.</p>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Водители</h2>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Водитель</th>
+                        <th>Автомобиль</th>
+                        <th>Линия</th>
+                        <th>Симуляция</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var driver in Model.Drivers)
+                    {
+                        var simulationActive = Model.ActiveSimulationDriverIds.Contains(driver.DriverId);
+                        <tr>
+                            <td>@driver.FullName</td>
+                            <td>@driver.CarModel <span class="small text-muted">@driver.PlateNumber</span></td>
+                            <td>
+                                <span class="badge @(driver.IsOnline ? "bg-success" : "bg-secondary")">
+                                    @(driver.IsOnline ? "на линии" : "не на линии")
+                                </span>
+                            </td>
+                            <td>
+                                @if (simulationActive)
+                                {
+                                    <span class="badge bg-info text-dark">идёт</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">нет</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="d-flex flex-wrap gap-1 justify-content-end">
+                                    <form asp-action="SetOnline" method="post">
+                                        <input type="hidden" name="userId" value="@driver.UserId" />
+                                        <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
+                                        <button type="submit" class="btn btn-sm @(driver.IsOnline ? "btn-outline-danger" : "btn-outline-success")">
+                                            @(driver.IsOnline ? "Снять с линии" : "На линию")
+                                        </button>
+                                    </form>
+                                    @if (simulationActive)
+                                    {
+                                        <form asp-action="StopSimulation" method="post">
+                                            <input type="hidden" name="driverId" value="@driver.DriverId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-warning">Остановить</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Симуляция движения</h2>
+                <p class="text-muted small">
+                    Водитель должен быть на линии. Симулятор пишет позиции от его имени: они попадают в БД,
+                    на карту диспетчера и в карточку заказа так же, как реальная геолокация.
+                </p>
+
+                <form asp-action="StartSimulation" method="post">
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label">Водитель</label>
+                            <select name="DriverId" class="form-select">
+                                @foreach (var driver in Model.Drivers)
+                                {
+                                    <option value="@driver.DriverId" selected="@(driver.DriverId == Model.Simulation.DriverId)">
+                                        @driver.FullName — @driver.CarModel @driver.PlateNumber @(driver.IsOnline ? "" : " (не на линии)")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Широта старта</label>
+                            <input name="StartLatitude" class="form-control" value="@Model.Simulation.StartLatitude" step="0.000001" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Долгота старта</label>
+                            <input name="StartLongitude" class="form-control" value="@Model.Simulation.StartLongitude" step="0.000001" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Широта финиша</label>
+                            <input name="EndLatitude" class="form-control" value="@Model.Simulation.EndLatitude" step="0.000001" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Долгота финиша</label>
+                            <input name="EndLongitude" class="form-control" value="@Model.Simulation.EndLongitude" step="0.000001" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Скорость, км/ч</label>
+                            <input name="SpeedKmh" class="form-control" value="@Model.Simulation.SpeedKmh" step="1" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Интервал, сек</label>
+                            <input name="IntervalSeconds" class="form-control" value="@Model.Simulation.IntervalSeconds" step="1" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-3">Запустить симуляцию</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Карта водителей</h2>
+                <div id="test-map" class="rounded border" style="height: 360px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Сравнение методов расстояния</h2>
+        <form asp-action="Calculate" method="post" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">От: широта</label>
+                <input name="FromLatitude" class="form-control" value="@Model.Calculator.FromLatitude" step="0.000001" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">От: долгота</label>
+                <input name="FromLongitude" class="form-control" value="@Model.Calculator.FromLongitude" step="0.000001" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">До: широта</label>
+                <input name="ToLatitude" class="form-control" value="@Model.Calculator.ToLatitude" step="0.000001" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">До: долгота</label>
+                <input name="ToLongitude" class="form-control" value="@Model.Calculator.ToLongitude" step="0.000001" />
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-outline-primary">Рассчитать</button>
+            </div>
+        </form>
+
+        @if (Model.DistanceResults is not null)
+        {
+            <hr />
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Метод</th>
+                            <th class="text-end">Расстояние, м</th>
+                            <th class="text-end">Расстояние, км</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var result in Model.DistanceResults.OrderBy(item => item.Key))
+                        {
+                            <tr>
+                                <td>@result.Key.ToRussian()</td>
+                                <td class="text-end">@result.Value.ToString("0.00")</td>
+                                <td class="text-end">@((result.Value / 1000d).ToString("0.000"))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        window.testPanelPositions = @Html.Raw(JsonSerializer.Serialize(Model.OnlinePositions, jsonOptions));
+    </script>
+    <script src="~/js/test-panel-map.js" asp-append-version="true"></script>
+}
