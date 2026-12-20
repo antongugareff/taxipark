@@ -9,7 +9,7 @@ public interface IBankGateway
     Task<BankPaymentInfo> GetPaymentAsync(string paymentId, CancellationToken cancellationToken = default);
     Task<BankChargeInfo> ChargeCardAsync(string cardToken, decimal amount, string reference, CancellationToken cancellationToken = default);
     Task<BankRefundInfo> RefundCardAsync(string cardToken, decimal amount, string reference, CancellationToken cancellationToken = default);
-    Task<BankPayoutInfo> PayoutAsync(Guid driverId, decimal amount, string method, string destination, string reference, CancellationToken cancellationToken = default);
+    Task<BankPayoutInfo> PayoutAsync(Guid driverId, string? driverEmail, decimal amount, string method, string destination, string reference, CancellationToken cancellationToken = default);
 }
 
 public sealed class BankOptions
@@ -89,6 +89,7 @@ public sealed class HttpBankGateway : IBankGateway
 
     public async Task<BankPayoutInfo> PayoutAsync(
         Guid driverId,
+        string? driverEmail,
         decimal amount,
         string method,
         string destination,
@@ -98,6 +99,7 @@ public sealed class HttpBankGateway : IBankGateway
         var response = await _httpClient.PostAsJsonAsync("api/payouts", new
         {
             driverId,
+            driverEmail,
             amount,
             method,
             destination,

@@ -1,0 +1,50 @@
+@page
+@model CardModel
+@{
+    ViewData["Title"] = "Карта";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Платёжная карта</h1>
+        <p class="text-muted mb-0">@Model.Customer?.FullName</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/Index">Назад</a>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm bg-primary text-white">
+            <div class="card-body p-4">
+                <div class="small text-white-50">TaxiPark Money · тестовая карта</div>
+                <div class="fs-4 fw-semibold my-3">@Model.Card?.Mask</div>
+                <div class="d-flex justify-content-between small text-white-50">
+                    <span>@Model.Card?.HolderName</span>
+                    <span>@Model.Card?.Expiry</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Информация</h2>
+                @if (Model.Card is null)
+                {
+                    <p class="text-muted mb-0">Карта не выпущена.</p>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Держатель</span><span>@Model.Card.HolderName</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Номер</span><span>@Model.Card.Mask</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Срок</span><span>@Model.Card.Expiry</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Статус</span><span>@(Model.Card.IsActive ? "Активна" : "Заблокирована")</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Счёт</span><span>@Model.Account?.Number</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Баланс</span><span>@Model.Account?.Balance.ToString("0.00") ₽</span></div>
+                    <hr />
+                    <p class="small text-muted mb-0">Полный номер карты и CVV в системе не хранятся. Для оплаты на странице банка используются демо-карты: клиент — 4111 1111 1111 1111, водитель — 4222 2222 2222 2222.</p>
+                }
+            </div>
+        </div>
+    </div>
+</div>

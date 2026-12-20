@@ -83,6 +83,10 @@ public sealed class PayoutService
         }
 
         var now = DateTimeOffset.UtcNow;
+        var driverEmail = await _db.Users
+            .Where(user => user.Id == driver.UserId)
+            .Select(user => user.Email)
+            .FirstOrDefaultAsync();
         var balance = await _ledger.GetDriverBalanceAsync(driver.Id);
         if (balance < amount)
         {
@@ -118,6 +122,7 @@ public sealed class PayoutService
         {
             var result = await _bank.PayoutAsync(
                 driver.Id,
+                driverEmail,
                 amount,
                 method.ToString(),
                 destination,

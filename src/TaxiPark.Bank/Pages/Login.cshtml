@@ -1,0 +1,55 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Вход в интернет-банк";
+}
+
+<div class="row justify-content-center g-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-1">Вход в интернет-банк</h1>
+                <p class="text-muted mb-4">Учебный стенд TaxiPark Money.</p>
+                <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+                <form method="post">
+                    <input type="hidden" asp-for="ReturnUrl" />
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label">Email</label>
+                        <input asp-for="Email" class="form-control" autocomplete="username" />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label">Пароль</label>
+                        <input asp-for="Password" type="password" class="form-control" autocomplete="current-password" />
+                    </div>
+                    <div class="form-check mb-3">
+                        <input asp-for="RememberMe" class="form-check-input" />
+                        <label asp-for="RememberMe" class="form-check-label">Запомнить меня</label>
+                    </div>
+                    <button class="btn btn-primary w-100" type="submit">Войти</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h2 class="h5">Демо-доступы</h2>
+                <p class="small text-muted">Пароль как в TaxiPark: по умолчанию <code>TaxiPark2026!</code>.</p>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item px-0">
+                        <div class="fw-semibold">Клиент</div>
+                        <div><code>customer@taxipark.local</code></div>
+                        <div class="small text-muted">Ольга Кузнецова</div>
+                        <div class="small">Карта: <code>4111 1111 1111 1111</code></div>
+                    </li>
+                    <li class="list-group-item px-0">
+                        <div class="fw-semibold">Водитель</div>
+                        <div><code>driver1@taxipark.local</code></div>
+                        <div class="small text-muted">Иван Петров</div>
+                        <div class="small">Карта: <code>4222 2222 2222 2222</code></div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>

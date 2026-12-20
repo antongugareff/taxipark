@@ -1,0 +1,45 @@
+@page
+@model HistoryModel
+@{
+    ViewData["Title"] = "История операций";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">История операций</h1>
+        <p class="text-muted mb-0">@Model.Customer?.FullName · счёт @Model.Account?.Number</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/Index">Назад</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        @if (Model.Operations.Count == 0)
+        {
+            <p class="text-muted mb-0">Операций пока нет.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Дата</th><th>Операция</th><th>Сумма</th><th>Остаток</th><th>Комментарий</th><th>Ссылка</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var operation in Model.Operations)
+                        {
+                            <tr>
+                                <td class="small text-nowrap">@operation.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>@BankDisplay.OperationType(operation.Type)</td>
+                                <td class="text-nowrap">@((operation.Direction == "Credit" ? "+" : "−") + operation.Amount.ToString("0.00")) ₽</td>
+                                <td class="text-nowrap">@operation.BalanceAfter.ToString("0.00") ₽</td>
+                                <td class="small text-muted">@operation.Description</td>
+                                <td class="small text-muted">@operation.Reference</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

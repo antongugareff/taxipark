@@ -1,13 +1,33 @@
+using System.Globalization;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using TaxiPark.Bank;
 
 var builder = WebApplication.CreateBuilder(args);
-var databasePath = builder.Configuration["Bank:DataFile"]
-    ?? Path.Combine(builder.Environment.ContentRootPath, "bank-state.db");
+var databasePath = builder.Configuration["Bank:DataFile"];
+if (string.IsNullOrWhiteSpace(databasePath))
+{
+    databasePath = Path.Combine(builder.Environment.ContentRootPath, "bank-state.db");
+}
+
 builder.Services.AddDbContextFactory<BankDbContext>(options => options.UseSqlite($"Data Source={databasePath}"));
 builder.Services.AddSingleton<BankStore>();
 builder.Services.AddHttpClient();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Login";
+        options.AccessDeniedPath = "/Login";
+        options.Cookie.Name = "TaxiParkMoney.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddRazorPages();
 
 var app = builder.Build();
 
@@ -15,7 +35,23 @@ using (var scope = app.Services.CreateScope())
 {
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<BankDbContext>>();
     using var db = factory.CreateDbContext();
-    db.Database.EnsureCreated();
+    if (!db.Database.EnsureCreated())
+    {
+        var connection = db.Database.GetDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'BankUsers'";
+        var hasUsersTable = Convert.ToInt32(command.ExecuteScalar()) > 0;
+        connection.Close();
+        if (!hasUsersTable)
+        {
+            db.Database.EnsureDeleted();
+            db.Database.EnsureCreated();
+        }
+    }
+
+    var password = Environment.GetEnvironmentVariable("Seed__DemoPassword") ?? "TaxiPark2026!";
+    BankSeeder.Seed(db, password);
 }
 
 var apiKey = app.Configuration["Bank:ApiKey"] ?? "taxipark-bank-key";
@@ -34,16 +70,10 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/", () => Results.Content("""
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Банк-имитатор</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
-<body class="bg-light"><div class="container py-5"><h1 class="h3">Банк-имитатор TaxiPark</h1>
-<p class="text-muted">Учебный платёжный шлюз. Реальные деньги не используются.</p>
-<p>API: <code>/api/payments</code>, <code>/api/charges</code>, <code>/api/refunds</code>, <code>/api/payouts</code>.</p>
-</div></body></html>
-""", "text/html; charset=utf-8"));
+app.UseAuthentication();
+app.UseAuthorization();
 
-app.MapPost("/api/payments", async (CreatePaymentRequest request, BankStore store, HttpRequest httpRequest, IConfiguration configuration) =>
+app.MapPost("/api/payments", (CreatePaymentRequest request, BankStore store, HttpRequest httpRequest, IConfiguration configuration) =>
 {
     if (request.Amount <= 0)
     {
@@ -81,24 +111,38 @@ app.MapGet("/api/payments/{id}", (string id, BankStore store) =>
 
 app.MapPost("/api/charges", (BankChargeRequest request, BankStore store) =>
 {
-    if (request.Amount <= 0 || string.IsNullOrWhiteSpace(request.CardToken) || !store.HasCard(request.CardToken))
+    if (request.Amount <= 0 || string.IsNullOrWhiteSpace(request.CardToken))
     {
         return Results.BadRequest(new { error = "Invalid card token or amount" });
     }
 
-    var transaction = store.AddCharge(request.CardToken, request.Amount, request.Reference);
-    return Results.Ok(new BankOperationResponse(transaction.Id, "Paid"));
+    try
+    {
+        var transaction = store.AddCharge(request.CardToken, request.Amount, request.Reference);
+        return Results.Ok(new BankOperationResponse(transaction.Id, "Paid"));
+    }
+    catch (BankOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
 });
 
 app.MapPost("/api/refunds", (BankChargeRequest request, BankStore store) =>
 {
-    if (request.Amount <= 0 || string.IsNullOrWhiteSpace(request.CardToken) || !store.HasCard(request.CardToken))
+    if (request.Amount <= 0 || string.IsNullOrWhiteSpace(request.CardToken))
     {
         return Results.BadRequest(new { error = "Invalid card token or amount" });
     }
 
-    var transaction = store.AddRefund(request.CardToken, request.Amount, request.Reference);
-    return Results.Ok(new BankOperationResponse(transaction.Id, "Refunded"));
+    try
+    {
+        var transaction = store.AddRefund(request.CardToken, request.Amount, request.Reference);
+        return Results.Ok(new BankOperationResponse(transaction.Id, "Refunded"));
+    }
+    catch (BankOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
 });
 
 app.MapPost("/api/payouts", (BankPayoutRequest request, BankStore store) =>
@@ -108,8 +152,15 @@ app.MapPost("/api/payouts", (BankPayoutRequest request, BankStore store) =>
         return Results.BadRequest(new { error = "Amount must be positive" });
     }
 
-    var payout = store.AddPayout(request.DriverId, request.Amount, request.Method, request.Destination);
-    return Results.Ok(new BankOperationResponse(payout.Id, "Paid"));
+    try
+    {
+        var payout = store.AddPayout(request.DriverId, request.DriverEmail, request.Amount, request.Method, request.Destination, request.Reference);
+        return Results.Ok(new BankOperationResponse(payout.Id, "Paid"));
+    }
+    catch (BankOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
 });
 
 app.MapGet("/api/payouts/{id}", (string id, BankStore store) =>
@@ -128,17 +179,32 @@ app.MapGet("/pay/{id}", (string id, BankStore store) =>
         return Results.NotFound();
     }
 
+    if (payment.Status == "Paid")
+    {
+        var paidHtml = $"""
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Оплата TaxiPark</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
+<body class="bg-light"><div class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:520px"><div class="card-body p-4">
+<h1 class="h4">Оплата уже проведена</h1><p class="text-muted">Платёж по заказу успешно завершён.</p>
+{(payment.ReturnUrl is null ? "" : $"<a class=\"btn btn-primary\" href=\"{payment.ReturnUrl}\">Вернуться в TaxiPark</a>")}
+</div></div></div></body></html>
+""";
+        return Results.Content(paidHtml, "text/html; charset=utf-8");
+    }
+
     var html = $"""
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Оплата TaxiPark</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
 <body class="bg-light"><div class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:520px"><div class="card-body p-4">
-<h1 class="h4">Оплата заказа</h1><p class="text-muted">Банк-имитатор. Данные карты не покидают тестовый стенд.</p>
-<div class="display-6 my-3">{payment.Amount:0.00} ₽</div>
+<h1 class="h4">Оплата заказа</h1><p class="text-muted">Учебный банк TaxiPark. Данные карты не покидают тестовый стенд.</p>
+<div class="display-6 my-3">{payment.Amount.ToString("0.00", CultureInfo.InvariantCulture)} ₽</div>
 <form method="post" action="/pay/{payment.Id}">
 <label class="form-label">Тестовая карта</label>
 <input class="form-control mb-3" name="cardNumber" value="4111 1111 1111 1111" inputmode="numeric" autocomplete="cc-number" />
 <button class="btn btn-primary w-100" type="submit">Оплатить</button>
-</form></div></div></div></body></html>
+</form>
+<div class="small text-muted mt-3">Демо-карта: 4111 1111 1111 1111. Если вы вошли в интернет-банк, эта операция появится в истории и уменьшит баланс.</div>
+</div></div></div></body></html>
 """;
     return Results.Content(html, "text/html; charset=utf-8");
 });
@@ -155,10 +221,18 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
     var cardNumber = (form["cardNumber"].ToString() ?? string.Empty).Replace(" ", string.Empty).Replace("-", string.Empty);
     if (cardNumber.Length < 12 || cardNumber.Length > 19 || !cardNumber.All(char.IsDigit))
     {
-        return Results.BadRequest("Введите тестовый номер карты.");
+        return PaymentError(id, "Введите тестовый номер карты.");
     }
 
-    payment = store.PayPayment(payment.Id, cardNumber);
+    try
+    {
+        payment = store.PayPayment(payment.Id, cardNumber);
+    }
+    catch (BankOperationException exception)
+    {
+        return PaymentError(id, exception.Message);
+    }
+
     if (payment is null)
     {
         return Results.NotFound();
@@ -187,10 +261,23 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
         : Results.Redirect(payment.ReturnUrl);
 });
 
+app.MapRazorPages();
+
 app.Run();
+
+static IResult PaymentError(string paymentId, string message)
+{
+    var html = $"""
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Ошибка оплаты</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
+<body class="bg-light"><div class="container py-5"><div class="alert alert-danger mx-auto" style="max-width:520px">{System.Net.WebUtility.HtmlEncode(message)}</div>
+<div class="mx-auto" style="max-width:520px"><a class="btn btn-outline-secondary" href="/pay/{paymentId}">Вернуться к оплате</a></div></div></body></html>
+""";
+    return Results.Content(html, "text/html; charset=utf-8", statusCode: 400);
+}
 
 public sealed record CreatePaymentRequest(Guid OrderId, decimal Amount, string ReturnUrl, string? WebhookUrl);
 public sealed record BankChargeRequest(string CardToken, decimal Amount, string Reference);
-public sealed record BankPayoutRequest(Guid DriverId, decimal Amount, string Method, string Destination, string Reference);
+public sealed record BankPayoutRequest(Guid DriverId, string? DriverEmail, decimal Amount, string Method, string Destination, string Reference);
 public sealed record BankPaymentResponse(string Id, Guid OrderId, decimal Amount, string Status, string? PayUrl, string? CardToken, string? CardMask);
 public sealed record BankOperationResponse(string Id, string Status);

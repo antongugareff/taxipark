@@ -1,0 +1,132 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Главная";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Здравствуйте, @Model.Customer?.FullName</h1>
+        <p class="text-muted mb-0">@Model.Customer?.Email · счёт @Model.Account?.Number</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/History">История операций</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="small text-muted">Баланс счёта</div>
+                <div class="display-5 fw-semibold my-2">@Model.Account?.Balance.ToString("0.00") ₽</div>
+                <div class="small text-muted">@Model.Account?.Currency · @Model.Account?.BankUser.FullName</div>
+                <hr />
+                <div class="small text-muted">Карта</div>
+                @if (Model.Card is null)
+                {
+                    <div>Карта не выпущена</div>
+                }
+                else
+                {
+                    <div class="fw-semibold fs-5">@Model.Card.Mask</div>
+                    <div class="small text-muted">@Model.Card.HolderName · до @Model.Card.Expiry</div>
+                    <a class="btn btn-sm btn-outline-primary mt-2" asp-page="/Card">Информация о карте</a>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Тестовые операции</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <form method="post" asp-page-handler="Deposit">
+                            <h3 class="h6">Пополнить баланс</h3>
+                            <input class="form-control mb-2" name="DepositAmount" type="number" min="0.01" step="0.01" placeholder="Сумма" />
+                            <input class="form-control mb-2" name="DepositDescription" placeholder="Комментарий" />
+                            <button class="btn btn-success w-100" type="submit">Пополнить (тест)</button>
+                        </form>
+                    </div>
+                    <div class="col-md-6">
+                        <form method="post" asp-page-handler="Withdraw">
+                            <h3 class="h6">Списать с баланса</h3>
+                            <input class="form-control mb-2" name="WithdrawAmount" type="number" min="0.01" step="0.01" placeholder="Сумма" />
+                            <input class="form-control mb-2" name="WithdrawDescription" placeholder="Комментарий" />
+                            <button class="btn btn-outline-danger w-100" type="submit">Списать (тест)</button>
+                        </form>
+                    </div>
+                    <div class="col-12">
+                        <form method="post" asp-page-handler="Transfer">
+                            <h3 class="h6">Перевод другому клиенту</h3>
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <select class="form-select" name="TransferTargetAccountId">
+                                        @foreach (var other in Model.OtherAccounts)
+                                        {
+                                            <option value="@other.Id">@other.BankUser.FullName — @other.Number</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <input class="form-control" name="TransferAmount" type="number" min="0.01" step="0.01" placeholder="Сумма" />
+                                </div>
+                                <div class="col-md-3">
+                                    <input class="form-control" name="TransferDescription" placeholder="Комментарий" />
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-primary w-100" type="submit">Перевести</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 mb-0">Последние операции</h2>
+            <a class="btn btn-sm btn-outline-secondary" asp-page="/History">Все операции</a>
+        </div>
+        @if (Model.Operations.Count == 0)
+        {
+            <p class="text-muted mb-0">Операций пока нет.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Дата</th><th>Операция</th><th>Сумма</th><th>Остаток</th><th>Комментарий</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var operation in Model.Operations)
+                        {
+                            <tr>
+                                <td class="small text-nowrap">@operation.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>@BankDisplay.OperationType(operation.Type)</td>
+                                <td class="text-nowrap">
+                                    @((operation.Direction == "Credit" ? "+" : "−") + operation.Amount.ToString("0.00")) ₽
+                                </td>
+                                <td class="text-nowrap">@operation.BalanceAfter.ToString("0.00") ₽</td>
+                                <td class="small text-muted">@operation.Description</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
