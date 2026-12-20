@@ -71,7 +71,14 @@
                     Ищем свободного водителя. Если водители не отвечают, можно увеличить надбавку или отменить заказ.
                     @if (active.WaitForDriverUntilUtc is not null && active.WaitForDriverUntilUtc <= DateTimeOffset.UtcNow)
                     {
-                        <div class="small mt-1">Водители не приняли заказ. Можно увеличить стоимость.</div>
+                        if (Model.HasOnlineDrivers)
+                        {
+                            <div class="small mt-1">Водители не приняли заказ. Можно увеличить надбавку или отменить заказ.</div>
+                        }
+                        else
+                        {
+                            <div class="small mt-1">Водителей на линии пока нет — ждём. Заказ автоматически отменится через 15 минут.</div>
+                        }
                     }
                 </div>
 

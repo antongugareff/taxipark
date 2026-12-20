@@ -48,7 +48,8 @@ public sealed class CustomerController : Controller
         {
             ActiveOrder = await _orders.GetActiveCustomerOrderAsync(user.Id),
             Orders = orders,
-            CardMask = user.BankCardMask
+            CardMask = user.BankCardMask,
+            HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync()
         });
     }
 
@@ -90,7 +91,7 @@ public sealed class CustomerController : Controller
             return Challenge();
         }
 
-        var hasDrivers = await _drivers.HasAnyOnlineDriverInCityAsync();
+        var hasDrivers = await _drivers.HasAnyOnlineDriverAsync();
         if (!hasDrivers && !model.WaitForDrivers)
         {
             model.NoDriversWarning = true;

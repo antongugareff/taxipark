@@ -13,12 +13,20 @@
 
 @if (Model.NoDriversWarning)
 {
-    <div class="alert alert-warning">
-        <h2 class="h5">Сейчас в Вольске нет водителей на линии</h2>
-        <p class="mb-3">Можно создать заказ и ждать появления водителя. Заказ будет оплачен сразу, а при отсутствии водителя автоматически отменится через 15 минут с полным возвратом.</p>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-primary">Создать заказ и ждать</button>
-            <a class="btn btn-outline-secondary" asp-action="Index">Отменить создание</a>
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="noDriversTitle" style="background: rgba(0,0,0,.45)">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="noDriversTitle">Сейчас в Вольске нет водителей на линии</h2>
+                </div>
+                <div class="modal-body">
+                    <p>Можно создать заказ и ждать появления водителя. Заказ будет оплачен сразу, а при отсутствии водителя автоматически отменится через 15 минут с полным возвратом.</p>
+                </div>
+                <div class="modal-footer">
+                    <a class="btn btn-outline-secondary" asp-action="Index">Отменить создание</a>
+                    <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-primary">Создать заказ и ждать</button>
+                </div>
+            </div>
         </div>
     </div>
 }

@@ -7,12 +7,10 @@ namespace TaxiPark.Web.Services;
 public sealed class DriverService
 {
     private readonly AppDbContext _db;
-    private readonly CityService _city;
 
-    public DriverService(AppDbContext db, CityService city)
+    public DriverService(AppDbContext db)
     {
         _db = db;
-        _city = city;
     }
 
     public Task<Driver?> GetDriverAsync(Guid driverUserId)
@@ -20,26 +18,8 @@ public sealed class DriverService
             .Include(driver => driver.Car)
             .FirstOrDefaultAsync(driver => driver.UserId == driverUserId);
 
-    public async Task<bool> HasAnyOnlineDriverInCityAsync()
-    {
-        var drivers = await _db.Drivers
-            .Where(driver => driver.IsOnline && driver.IsActive)
-            .ToListAsync();
-
-        foreach (var driver in drivers)
-        {
-            var position = await _db.DriverPositions
-                .Where(item => item.DriverId == driver.Id)
-                .OrderByDescending(item => item.RecordedAtUtc)
-                .FirstOrDefaultAsync();
-            if (position is not null && await _city.IsInsideAsync(position.Latitude, position.Longitude))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    public Task<bool> HasAnyOnlineDriverAsync()
+        => _db.Drivers.AnyAsync(driver => driver.IsOnline && driver.IsActive);
 
     public async Task<IReadOnlyList<DriverOption>> GetDriverOptionsAsync()
     {
