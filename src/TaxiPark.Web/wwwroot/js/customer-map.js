@@ -78,6 +78,12 @@
         }
     });
 
+    connection.on('OrderChanged', function (payload) {
+        if (!payload || payload.orderId === data.orderId) {
+            window.location.reload();
+        }
+    });
+
     connection.start()
         .then(function () {
             if (data.orderId) {

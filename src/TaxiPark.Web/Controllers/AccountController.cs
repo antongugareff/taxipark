@@ -157,9 +157,9 @@ public sealed class AccountController : Controller
             return RedirectToAction("Index", "Admin");
         }
 
-        if (roles.Contains(RoleNames.Dispatcher))
+        if (roles.Contains(RoleNames.Support))
         {
-            return RedirectToAction("Index", "Dispatcher");
+            return RedirectToAction("Index", "Support");
         }
 
         if (roles.Contains(RoleNames.Driver))

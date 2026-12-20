@@ -26,3 +26,7 @@ appsettings.*.local.json
 
 # Logs
 *.log
+
+# Local verification artifacts
+.tmp/
+src/TaxiPark.Bank/bank-state.json

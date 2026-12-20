@@ -1,23 +1,126 @@
-@model List<Order>
+@model CustomerDashboardViewModel
 @{
     ViewData["Title"] = "Мои заказы";
+    var active = Model.ActiveOrder;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
     <div>
         <h1 class="h3 mb-1">Мои заказы</h1>
-        <p class="text-muted mb-0">История поездок и текущие заявки.</p>
+        <p class="text-muted mb-0">Активный заказ и история поездок.</p>
     </div>
-    <a class="btn btn-primary" asp-action="Create">Новый заказ</a>
+    @if (active is null)
+    {
+        <a class="btn btn-primary" asp-action="Create">Новый заказ</a>
+    }
 </div>
 
-@if (Model.Count == 0)
+@if (active is not null)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-1">Активный заказ #@active.Id.ToString("N").Substring(0, 8)</h2>
+                    <div class="text-muted small">Создан @active.CreatedAtUtc.ToVolskTime()</div>
+                </div>
+                <span class="badge @active.Status.ToBadgeClass() fs-6">@active.Status.ToRussian()</span>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <div class="small text-muted">Подача</div>
+                    <div class="fw-semibold">@active.PickupAddress</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="small text-muted">Прибытие</div>
+                    <div class="fw-semibold">@active.DropoffAddress</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="small text-muted">Стоимость</div>
+                    <div class="fw-semibold">@active.TotalPrice.ToString("0.00") ₽</div>
+                    <div class="small text-muted">База @active.BasePrice.ToString("0.00") + надбавка @active.BoostAmount.ToString("0.00")</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="small text-muted">Комментарий</div>
+                    <div>@(string.IsNullOrWhiteSpace(active.Comment) ? "—" : active.Comment)</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="small text-muted">Водитель</div>
+                    @if (active.AssignedDriver is null)
+                    {
+                        <div>Пока не назначен</div>
+                    }
+                    else
+                    {
+                        <div>@(active.AssignedDriver.Car?.Model ?? "автомобиль") @active.AssignedDriver.Car?.PlateNumber</div>
+                    }
+                </div>
+            </div>
+
+            @if (active.Status == OrderStatus.AwaitingPayment)
+            {
+                <form asp-action="Pay" asp-route-id="@active.Id" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-success">Оплатить заказ</button>
+                </form>
+                <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@active.Id">Подробнее</a>
+            }
+            else if (active.Status == OrderStatus.Searching)
+            {
+                <div class="alert alert-info py-2">
+                    Ищем свободного водителя. Если водители не отвечают, можно увеличить надбавку или отменить заказ.
+                    @if (active.WaitForDriverUntilUtc is not null && active.WaitForDriverUntilUtc <= DateTimeOffset.UtcNow)
+                    {
+                        <div class="small mt-1">Водители не приняли заказ. Можно увеличить стоимость.</div>
+                    }
+                </div>
+
+                @if (!active.Offers.Any(offer => offer.Status == OfferStatus.Pending))
+                {
+                    <form asp-action="Boost" asp-route-id="@active.Id" method="post" class="row g-2 align-items-end mb-2">
+                        <div class="col-auto">
+                            <label class="form-label small mb-1">Надбавка, ₽</label>
+                            <input name="increment" type="number" min="50" step="@active.BoostStep" value="@active.BoostStep" class="form-control" />
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-outline-primary">Увеличить надбавку</button>
+                        </div>
+                        <div class="col-12 small text-muted">Максимальная надбавка: @FinancialRules.CalculateBoostMax(active.BasePrice, active.BoostStep, active.BoostMaxPercent).ToString("0.00") ₽</div>
+                    </form>
+                }
+
+                <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@active.Id">Подробнее</a>
+            }
+            else
+            {
+                <a class="btn btn-primary" asp-action="Details" asp-route-id="@active.Id">Открыть активный заказ</a>
+            }
+
+            @if (active.Status is not (OrderStatus.Completed or OrderStatus.Cancelled))
+            {
+                <form asp-action="Cancel" asp-route-id="@active.Id" method="post" class="d-inline" onsubmit="return confirm('Отменить заказ?');">
+                    <button type="submit" class="btn btn-outline-danger">Отменить заказ</button>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h5 mb-0">История</h2>
+    <a class="btn btn-sm btn-outline-primary" asp-controller="Ticket" asp-action="Index">Мои обращения в поддержку</a>
+</div>
+
+@if (Model.Orders.Count == 0)
 {
     <div class="card border-0 shadow-sm">
         <div class="card-body text-center py-5">
             <h2 class="h5">Заказов пока нет</h2>
-            <p class="text-muted mb-3">Создайте первый заказ — укажите точки на карте и выберите тариф.</p>
-            <a class="btn btn-primary" asp-action="Create">Создать заказ</a>
+            @if (active is null)
+            {
+                <p class="text-muted mb-3">Создайте первый заказ — укажите точки на карте и выберите тариф.</p>
+                <a class="btn btn-primary" asp-action="Create">Создать заказ</a>
+            }
         </div>
     </div>
 }
@@ -37,23 +140,17 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var order in Model)
+                    @foreach (var order in Model.Orders)
                     {
                         <tr>
                             <td class="text-nowrap">#@order.Id.ToString("N").Substring(0, 8)</td>
                             <td class="text-nowrap small">@order.CreatedAtUtc.ToVolskTime()</td>
                             <td>
-                                <div>@(order.PickupAddress ?? $"{order.PickupLatitude:0.000000}, {order.PickupLongitude:0.000000}")</div>
-                                <div class="text-muted small">→ @(order.DropoffAddress ?? $"{order.DropoffLatitude:0.000000}, {order.DropoffLongitude:0.000000}")</div>
+                                <div>@order.PickupAddress</div>
+                                <div class="text-muted small">→ @order.DropoffAddress</div>
                             </td>
                             <td><span class="badge @order.Status.ToBadgeClass()">@order.Status.ToRussian()</span></td>
-                            <td class="text-end text-nowrap">
-                                @((order.FinalPrice ?? order.EstimatedPrice).ToString("0.00")) ₽
-                                @if (order.FinalPrice is null)
-                                {
-                                    <div class="small text-muted">предварительно</div>
-                                }
-                            </td>
+                            <td class="text-end text-nowrap">@((order.FinalPrice ?? order.TotalPrice).ToString("0.00")) ₽</td>
                             <td class="text-end">
                                 <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@order.Id">Открыть</a>
                             </td>

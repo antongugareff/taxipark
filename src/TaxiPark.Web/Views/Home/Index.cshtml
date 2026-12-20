@@ -8,7 +8,7 @@
             <span class="badge bg-primary-subtle text-primary-emphasis mb-2">Таксопарк · Вольск</span>
             <h1 class="display-6 fw-semibold mb-3">Автоматизация заказов, поездок и отслеживания водителей</h1>
             <p class="lead text-muted mb-4">
-                Единая веб-система для приёма заказов, назначения водителей, расчёта расстояния и
+                Единая веб-система для заказов через сайт, предложений водителям, расчёта стоимости и
                 контроля местоположения машин на карте.
             </p>
 
@@ -20,9 +20,9 @@
                     {
                         <a class="btn btn-primary" asp-controller="Admin" asp-action="Index">Открыть администрирование</a>
                     }
-                    @if (User.IsInRole(RoleNames.Dispatcher))
+                    @if (User.IsInRole(RoleNames.Support))
                     {
-                        <a class="btn btn-primary" asp-controller="Dispatcher" asp-action="Index">Открыть диспетчерскую</a>
+                        <a class="btn btn-primary" asp-controller="Support" asp-action="Index">Открыть поддержку</a>
                     }
                     @if (User.IsInRole(RoleNames.Driver))
                     {
@@ -85,8 +85,8 @@
     <div class="col-md-4">
         <div class="card h-100 border-0 shadow-sm">
             <div class="card-body">
-                <h2 class="h5">Диспетчерам</h2>
-                <p class="text-muted mb-0">Очередь заказов, карта свободных водителей и назначение ближайшего экипажа.</p>
+                <h2 class="h5">Поддержке</h2>
+                <p class="text-muted mb-0">Тикеты, споры по штрафам и проверка справедливости удержаний.</p>
             </div>
         </div>
     </div>

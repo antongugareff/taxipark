@@ -60,7 +60,7 @@ public sealed class TrackingController : ControllerBase
     }
 
     [HttpGet("drivers")]
-    [Authorize(Roles = $"{RoleNames.Dispatcher},{RoleNames.Admin}")]
+    [Authorize(Roles = $"{RoleNames.Support},{RoleNames.Admin}")]
     public async Task<IActionResult> GetDrivers()
     {
         var positions = await _tracking.GetLatestPositionsAsync();
@@ -68,7 +68,7 @@ public sealed class TrackingController : ControllerBase
     }
 
     [HttpGet("orders/{orderId:guid}/driver")]
-    [Authorize(Roles = $"{RoleNames.Customer},{RoleNames.Dispatcher},{RoleNames.Admin}")]
+    [Authorize(Roles = $"{RoleNames.Customer},{RoleNames.Support},{RoleNames.Admin}")]
     public async Task<IActionResult> GetOrderDriverPosition(Guid orderId)
     {
         var user = await _users.GetUserAsync(User);
@@ -83,7 +83,7 @@ public sealed class TrackingController : ControllerBase
             return NotFound();
         }
 
-        var isStaff = User.IsInRole(RoleNames.Dispatcher) || User.IsInRole(RoleNames.Admin);
+        var isStaff = User.IsInRole(RoleNames.Support) || User.IsInRole(RoleNames.Admin);
         if (!isStaff && order.CustomerUserId != user.Id)
         {
             return Forbid();

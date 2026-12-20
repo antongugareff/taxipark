@@ -47,15 +47,35 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
 });
 
+builder.Services.AddScoped<SettingsService>();
+builder.Services.AddScoped<CityService>();
+builder.Services.AddScoped<LedgerService>();
+builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<ChargeService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<DriverService>();
+builder.Services.AddScoped<DispatchService>();
+builder.Services.AddScoped<TicketService>();
+builder.Services.AddScoped<PayoutService>();
 builder.Services.AddScoped<TrackingService>();
 builder.Services.AddSingleton<IDistanceCalculator, DistanceCalculator>();
 builder.Services.AddSingleton<SimulationService>();
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<DispatchBackgroundService>();
+
+builder.Services.AddHttpClient<IBankGateway, HttpBankGateway>((services, client) =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["Bank:BaseUrl"] ?? "http://localhost:5099";
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    var apiKey = configuration["Bank:ApiKey"] ?? "taxipark-bank-key";
+    client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+});
 
 builder.Services.AddControllersWithViews();
 

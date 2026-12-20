@@ -5,7 +5,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h1 class="h3 mb-1">Панель администратора</h1>
-        <p class="text-muted mb-0">Справочники, пользователи и тестовая панель скоро появятся здесь.</p>
+        <p class="text-muted mb-0">Заказы доступны только для просмотра. Регуляция — через штрафы, настройки и тикеты поддержки.</p>
     </div>
     <span class="badge bg-primary fs-6">Администратор</span>
 </div>
@@ -14,8 +14,18 @@
     <div class="col-md-4">
         <div class="card h-100 shadow-sm">
             <div class="card-body">
-                <h2 class="h5">Справочники</h2>
-                <p class="text-muted mb-0">Водители, автомобили и тарифы.</p>
+                <h2 class="h5">Заказы</h2>
+                <p class="text-muted">Просмотр всех заказов без ручного управления.</p>
+                <a class="btn btn-outline-primary btn-sm" asp-action="Orders">Открыть</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Настройки</h2>
+                <p class="text-muted">Штрафы, ожидание, отмена, надбавка, таймеры и граница Вольска.</p>
+                <a class="btn btn-outline-primary btn-sm" asp-action="Settings">Открыть</a>
             </div>
         </div>
     </div>
@@ -31,8 +41,18 @@
     <div class="col-md-4">
         <div class="card h-100 shadow-sm">
             <div class="card-body">
-                <h2 class="h5">Пользователи</h2>
-                <p class="text-muted mb-0">Управление учётными записями и ролями.</p>
+                <h2 class="h5">Тарифы</h2>
+                <p class="text-muted">Базовые ставки и стоимость за километр.</p>
+                <a class="btn btn-outline-primary btn-sm" asp-action="Tariffs">Открыть</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Поддержка</h2>
+                <p class="text-muted">Тикеты и оспаривание штрафов.</p>
+                <a class="btn btn-outline-primary btn-sm" asp-controller="Support" asp-action="Index">Открыть</a>
             </div>
         </div>
     </div>

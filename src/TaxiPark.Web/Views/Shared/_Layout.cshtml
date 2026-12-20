@@ -29,9 +29,9 @@
                             {
                                 <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index">Администрирование</a></li>
                             }
-                            if (User.IsInRole(RoleNames.Dispatcher))
+                            if (User.IsInRole(RoleNames.Support))
                             {
-                                <li class="nav-item"><a class="nav-link" asp-controller="Dispatcher" asp-action="Index">Диспетчерская</a></li>
+                                <li class="nav-item"><a class="nav-link" asp-controller="Support" asp-action="Index">Поддержка</a></li>
                             }
                             if (User.IsInRole(RoleNames.Driver))
                             {

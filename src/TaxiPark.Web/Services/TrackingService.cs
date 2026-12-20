@@ -70,7 +70,7 @@ public sealed class TrackingService
             orderId = activeTrip?.OrderId
         };
 
-        await _hub.Clients.Group("dispatchers").SendAsync("DriverPositionUpdated", payload);
+        await _hub.Clients.Group("staff").SendAsync("DriverPositionUpdated", payload);
         if (activeTrip is not null)
         {
             await _hub.Clients.Group(TrackingHub.OrderGroup(activeTrip.OrderId))

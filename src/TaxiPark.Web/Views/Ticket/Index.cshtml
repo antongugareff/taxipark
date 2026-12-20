@@ -1,0 +1,44 @@
+@model List<Ticket>
+@{
+    ViewData["Title"] = "Мои обращения";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Мои обращения</h1>
+        <p class="text-muted mb-0">Тикеты по штрафам, ожиданию, отменам и оплатам.</p>
+    </div>
+    <a class="btn btn-outline-primary" asp-action="Create">Новое обращение</a>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h5">Обращений нет</h2>
+            <p class="text-muted mb-0">Если вы не согласны с удержанием, создайте тикет из карточки заказа.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th>Дата</th><th>Тип</th><th>Тема</th><th>Статус</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var ticket in Model)
+                    {
+                        <tr>
+                            <td class="small text-nowrap">@ticket.CreatedAtUtc.ToVolskTime()</td>
+                            <td>@ticket.Type.ToRussian()</td>
+                            <td>@ticket.Subject</td>
+                            <td><span class="badge bg-secondary">@ticket.Status.ToRussian()</span></td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@ticket.Id">Открыть</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

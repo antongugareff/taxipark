@@ -2,11 +2,12 @@ namespace TaxiPark.Core.Domain;
 
 public enum OrderStatus
 {
-    New = 0,
-    Assigned = 1,
-    DriverEnRoute = 2,
-    Arrived = 3,
-    InProgress = 4,
-    Completed = 5,
-    Cancelled = 6
+    AwaitingPayment = 0,
+    Searching = 1,
+    Accepted = 2,
+    DriverEnRoute = 3,
+    Arrived = 4,
+    InProgress = 5,
+    Completed = 6,
+    Cancelled = 7
 }

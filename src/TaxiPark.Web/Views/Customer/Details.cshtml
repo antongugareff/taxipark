@@ -2,8 +2,12 @@
 @{
     ViewData["Title"] = "Заказ";
     var driverName = ViewBag.DriverName as string;
-    var canCancel = Model.Status is not (OrderStatus.InProgress or OrderStatus.Completed or OrderStatus.Cancelled);
+    var driverPhone = ViewBag.DriverPhone as string;
+    var canCancel = Model.Status is not (OrderStatus.Completed or OrderStatus.Cancelled);
     var driverPosition = ViewBag.DriverPosition as DriverOnMapInfo;
+    var hasPendingOffer = Model.Offers.Any(offer => offer.Status == OfferStatus.Pending);
+    var canBoost = Model.Status == OrderStatus.Searching && !hasPendingOffer;
+    var boostMax = ViewBag.BoostMax is decimal value ? value : 0m;
     var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     MapMarker? marker = driverPosition is null
         ? null
@@ -30,8 +34,9 @@
         <h1 class="h3 mb-1">Заказ #@Model.Id.ToString("N").Substring(0, 8)</h1>
         <p class="text-muted mb-0">Создан @Model.CreatedAtUtc.ToVolskTime()</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
+        <a class="btn btn-outline-primary" asp-controller="Ticket" asp-action="Create" asp-route-orderId="@Model.Id">Обращение в поддержку</a>
         @if (canCancel)
         {
             <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Отменить заказ?');">
@@ -43,7 +48,10 @@
 
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
-        <h2 class="h5 mb-3">Карта</h2>
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <h2 class="h5 mb-0">Карта</h2>
+            <span class="badge @Model.Status.ToBadgeClass() fs-6">@Model.Status.ToRussian()</span>
+        </div>
         <div id="customer-map" class="rounded border" style="height: 360px;"></div>
     </div>
 </div>
@@ -52,22 +60,36 @@
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start mb-3">
-                    <h2 class="h5 mb-0">Маршрут</h2>
-                    <span class="badge @Model.Status.ToBadgeClass() fs-6">@Model.Status.ToRussian()</span>
-                </div>
+                <h2 class="h5 mb-3">Маршрут</h2>
                 <div class="mb-3">
-                    <div class="small text-muted">Посадка</div>
-                    <div class="fw-semibold">@(Model.PickupAddress ?? "Адрес не указан")</div>
+                    <div class="small text-muted">Подача</div>
+                    <div class="fw-semibold">@Model.PickupAddress</div>
                     <div class="small text-muted">@Model.PickupLatitude.ToString("0.000000"), @Model.PickupLongitude.ToString("0.000000")</div>
                 </div>
                 <div>
-                    <div class="small text-muted">Высадка</div>
-                    <div class="fw-semibold">@(Model.DropoffAddress ?? "Адрес не указан")</div>
+                    <div class="small text-muted">Прибытие</div>
+                    <div class="fw-semibold">@Model.DropoffAddress</div>
                     <div class="small text-muted">@Model.DropoffLatitude.ToString("0.000000"), @Model.DropoffLongitude.ToString("0.000000")</div>
                 </div>
+                <hr />
+                <div class="small text-muted">Комментарий</div>
+                <div>@(string.IsNullOrWhiteSpace(Model.Comment) ? "—" : Model.Comment)</div>
             </div>
         </div>
+
+        @if (Model.Status is OrderStatus.AwaitingPayment or OrderStatus.Searching)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Комментарий водителю</h2>
+                    <form asp-action="UpdateComment" asp-route-id="@Model.Id" method="post">
+                        <textarea name="comment" class="form-control" rows="2" maxlength="200">@Model.Comment</textarea>
+                        <div class="form-text">Можно менять до принятия заказа водителем. Максимум 200 символов.</div>
+                        <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Сохранить комментарий</button>
+                    </form>
+                </div>
+            </div>
+        }
 
         <div class="card border-0 shadow-sm">
             <div class="card-body">
@@ -106,38 +128,86 @@
                     <span>@Model.Tariff.Name</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted">Предварительное расстояние</span>
+                    <span class="text-muted">Расчётное расстояние</span>
                     <span>@Model.EstimatedDistanceMeters.FormatMeters()</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted">Предварительная стоимость</span>
-                    <span>@Model.EstimatedPrice.ToString("0.00") ₽</span>
+                    <span class="text-muted">Базовая стоимость</span>
+                    <span>@Model.BasePrice.ToString("0.00") ₽</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Надбавка</span>
+                    <span>@Model.BoostAmount.ToString("0.00") ₽</span>
+                </div>
+                <div class="d-flex justify-content-between fw-semibold">
+                    <span>Итоговая стоимость</span>
+                    <span>@Model.TotalPrice.ToString("0.00") ₽</span>
                 </div>
                 @if (Model.FinalPrice is not null)
                 {
                     <hr />
-                    <div class="d-flex justify-content-between mb-1">
-                        <span class="text-muted">Фактическое расстояние</span>
-                        <span>@Model.FinalDistanceMeters.FormatMeters()</span>
-                    </div>
-                    <div class="d-flex justify-content-between fw-semibold">
-                        <span>Итоговая стоимость</span>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Фактически удержано</span>
                         <span>@Model.FinalPrice.Value.ToString("0.00") ₽</span>
                     </div>
+                }
+                @if (Model.WaitFeeAmount is > 0m)
+                {
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Платное ожидание</span>
+                        <span>@Model.WaitFeeAmount.Value.ToString("0.00") ₽</span>
+                    </div>
+                }
+                @if (ViewBag.CardMask is string cardMask)
+                {
+                    <div class="small text-muted mt-2">Карта: @cardMask</div>
                 }
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm">
+        @if (Model.Status == OrderStatus.AwaitingPayment)
+        {
+            <div class="alert alert-warning">
+                Заказ ожидает оплаты. Поиск водителя начнётся после оплаты.
+                <form asp-action="Pay" asp-route-id="@Model.Id" method="post" class="mt-2">
+                    <button type="submit" class="btn btn-success">Оплатить</button>
+                </form>
+            </div>
+        }
+
+        @if (canBoost)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Увеличить надбавку</h2>
+                    <form asp-action="Boost" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
+                        <div class="col-auto">
+                            <label class="form-label small mb-1">Сумма, ₽</label>
+                            <input name="increment" type="number" min="@Model.BoostStep" step="@Model.BoostStep" value="@Model.BoostStep" class="form-control" />
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-outline-primary">Увеличить</button>
+                        </div>
+                    </form>
+                    <div class="small text-muted mt-2">Максимальная надбавка: @boostMax.ToString("0.00") ₽.</div>
+                </div>
+            </div>
+        }
+
+        <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
                 <h2 class="h5 mb-3">Водитель</h2>
                 @if (Model.AssignedDriver is null)
                 {
-                    <p class="text-muted mb-0">Водитель ещё не назначен.</p>
+                    <p class="text-muted mb-0">Водитель ещё не принял заказ.</p>
                 }
                 else
                 {
                     <div class="fw-semibold">@(driverName ?? "Водитель")</div>
+                    @if (!string.IsNullOrWhiteSpace(driverPhone))
+                    {
+                        <div class="text-muted">@driverPhone</div>
+                    }
                     <div class="text-muted">@Model.AssignedDriver.Car?.Model @Model.AssignedDriver.Car?.PlateNumber</div>
                     @if (Model.Trip is not null)
                     {
@@ -153,6 +223,65 @@
                 }
             </div>
         </div>
+
+        @if (Model.Status == OrderStatus.Completed && Model.AssignedDriver is not null)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Чаевые водителю</h2>
+                    <form asp-action="Tip" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
+                        <div class="col-auto">
+                            <input name="amount" type="number" min="1" step="10" class="form-control" />
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-outline-success">Оставить чаевые</button>
+                        </div>
+                    </form>
+                    <div class="form-text">Чаевые идут водителю в полном объёме.</div>
+                </div>
+            </div>
+        }
+
+        @if (Model.Charges.Count > 0)
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Удержания и споры</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Тип</th>
+                                    <th class="text-end">Сумма</th>
+                                    <th>Статус</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var charge in Model.Charges.OrderByDescending(item => item.CreatedAtUtc))
+                                {
+                                    <tr>
+                                        <td>@charge.Type.ToRussian()</td>
+                                        <td class="text-end">@charge.Amount.ToString("0.00") ₽</td>
+                                        <td><span class="badge @charge.Status.ToBadgeClass()">@charge.Status.ToRussian()</span></td>
+                                        <td class="text-end">
+                                            @if (charge.Ticket is not null)
+                                            {
+                                                <a class="btn btn-sm btn-outline-secondary" asp-controller="Ticket" asp-action="Details" asp-route-id="@charge.Ticket.Id">Тикет</a>
+                                            }
+                                            else if (charge.Status != ChargeStatus.Refunded)
+                                            {
+                                                <a class="btn btn-sm btn-outline-warning" asp-controller="Ticket" asp-action="Create" asp-route-chargeId="@charge.Id">Оспорить</a>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
     </div>
 </div>
 

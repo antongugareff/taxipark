@@ -20,6 +20,17 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<DriverPosition> DriverPositions => Set<DriverPosition>();
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
+    public DbSet<DriverOffer> DriverOffers => Set<DriverOffer>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<Charge> Charges => Set<Charge>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
+    public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
+    public DbSet<LedgerAccount> LedgerAccounts => Set<LedgerAccount>();
+    public DbSet<LedgerTransaction> LedgerTransactions => Set<LedgerTransaction>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +48,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
         {
             entity.Property(user => user.FullName).HasMaxLength(200).IsRequired();
             entity.Property(user => user.CreatedAtUtc).IsRequired();
+            entity.Property(user => user.BankCardToken).HasMaxLength(200);
+            entity.Property(user => user.BankCardMask).HasMaxLength(40);
         });
 
         modelBuilder.Entity<Car>(entity =>
@@ -96,9 +109,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.ToTable("orders", table =>
             {
                 table.HasCheckConstraint("ck_orders_status",
-                    "\"status\" IN ('New', 'Assigned', 'DriverEnRoute', 'Arrived', 'InProgress', 'Completed', 'Cancelled')");
-                table.HasCheckConstraint("ck_orders_customer",
-                    "\"customer_user_id\" IS NOT NULL OR (\"customer_name\" IS NOT NULL AND \"customer_phone\" IS NOT NULL)");
+                    "\"status\" IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress', 'Completed', 'Cancelled')");
                 table.HasCheckConstraint("ck_orders_pickup_latitude",
                     "\"pickup_latitude\" BETWEEN -90 AND 90");
                 table.HasCheckConstraint("ck_orders_pickup_longitude",
@@ -107,27 +118,43 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                     "\"dropoff_latitude\" BETWEEN -90 AND 90");
                 table.HasCheckConstraint("ck_orders_dropoff_longitude",
                     "\"dropoff_longitude\" BETWEEN -180 AND 180");
+                table.HasCheckConstraint("ck_orders_prices",
+                    "\"base_price\" >= 0 AND \"boost_amount\" >= 0 AND \"total_price\" >= 0");
             });
 
             entity.HasKey(order => order.Id);
-            entity.Property(order => order.CustomerName).HasMaxLength(200);
-            entity.Property(order => order.CustomerPhone).HasMaxLength(30);
-            entity.Property(order => order.PickupAddress).HasMaxLength(500);
-            entity.Property(order => order.DropoffAddress).HasMaxLength(500);
+            entity.Property(order => order.CustomerName).HasMaxLength(200).IsRequired();
+            entity.Property(order => order.CustomerPhone).HasMaxLength(30).IsRequired();
+            entity.Property(order => order.PickupAddress).HasMaxLength(500).IsRequired();
+            entity.Property(order => order.DropoffAddress).HasMaxLength(500).IsRequired();
+            entity.Property(order => order.Comment).HasMaxLength(200);
             entity.Property(order => order.CancellationReason).HasMaxLength(500);
             entity.Property(order => order.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.Property(order => order.TariffBaseFee).HasPrecision(12, 2).IsRequired();
             entity.Property(order => order.TariffPerKmRate).HasPrecision(12, 2).IsRequired();
-            entity.Property(order => order.EstimatedPrice).HasPrecision(12, 2).IsRequired();
+            entity.Property(order => order.BasePrice).HasPrecision(12, 2).IsRequired();
+            entity.Property(order => order.BoostAmount).HasPrecision(12, 2).IsRequired();
+            entity.Property(order => order.TotalPrice).HasPrecision(12, 2).IsRequired();
             entity.Property(order => order.FinalPrice).HasPrecision(12, 2);
+            entity.Property(order => order.WaitInitialPercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.WaitStepPercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.WaitMaxPercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.WaitFeeAmount).HasPrecision(12, 2);
+            entity.Property(order => order.BoostMaxPercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.CancelDistanceThresholdPercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.CancelFeePercent).HasPrecision(5, 2).IsRequired();
             entity.Property(order => order.CreatedAtUtc).IsRequired();
 
             entity.HasIndex(order => order.Status);
             entity.HasIndex(order => order.CustomerUserId);
             entity.HasIndex(order => order.AssignedDriverId);
+            entity.HasIndex(order => order.CustomerUserId)
+                .IsUnique()
+                .HasFilter("customer_user_id IS NOT NULL AND status IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress')")
+                .HasDatabaseName("ux_orders_active_customer");
             entity.HasIndex(order => order.AssignedDriverId)
                 .IsUnique()
-                .HasFilter("assigned_driver_id IS NOT NULL AND status IN ('Assigned', 'DriverEnRoute', 'Arrived', 'InProgress')")
+                .HasFilter("assigned_driver_id IS NOT NULL AND status IN ('Accepted', 'DriverEnRoute', 'Arrived', 'InProgress')")
                 .HasDatabaseName("ux_orders_active_driver");
 
             entity.HasOne(order => order.Tariff)
@@ -143,11 +170,6 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(order => order.CustomerUserId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            entity.HasOne<ApplicationUser>()
-                .WithMany()
-                .HasForeignKey(order => order.CreatedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -220,6 +242,232 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                 .WithMany()
                 .HasForeignKey(history => history.ChangedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<DriverOffer>(entity =>
+        {
+            entity.ToTable("driver_offers");
+            entity.HasKey(offer => offer.Id);
+            entity.Property(offer => offer.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(offer => offer.OfferedPrice).HasPrecision(12, 2).IsRequired();
+            entity.HasIndex(offer => new { offer.OrderId, offer.OfferRound });
+            entity.HasIndex(offer => offer.DriverId);
+            entity.HasIndex(offer => offer.DriverId)
+                .IsUnique()
+                .HasFilter("status = 'Pending'")
+                .HasDatabaseName("ux_driver_offers_pending_driver");
+            entity.HasIndex(offer => offer.OrderId)
+                .IsUnique()
+                .HasFilter("status = 'Pending'")
+                .HasDatabaseName("ux_driver_offers_pending_order");
+
+            entity.HasOne(offer => offer.Order)
+                .WithMany(order => order.Offers)
+                .HasForeignKey(offer => offer.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(offer => offer.Driver)
+                .WithMany()
+                .HasForeignKey(offer => offer.DriverId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Payment>(entity =>
+        {
+            entity.ToTable("payments");
+            entity.HasKey(payment => payment.Id);
+            entity.Property(payment => payment.Purpose).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(payment => payment.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(payment => payment.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(payment => payment.RefundedAmount).HasPrecision(12, 2).IsRequired();
+            entity.Property(payment => payment.Provider).HasMaxLength(100).IsRequired();
+            entity.Property(payment => payment.ProviderPaymentId).HasMaxLength(200);
+            entity.Property(payment => payment.CardToken).HasMaxLength(200);
+            entity.Property(payment => payment.CardMask).HasMaxLength(40);
+            entity.Property(payment => payment.PayUrl).HasMaxLength(1000);
+            entity.Property(payment => payment.FailureReason).HasMaxLength(500);
+
+            entity.HasIndex(payment => payment.OrderId);
+            entity.HasIndex(payment => payment.Status);
+            entity.HasIndex(payment => payment.ProviderPaymentId);
+
+            entity.HasOne(payment => payment.Order)
+                .WithMany(order => order.Payments)
+                .HasForeignKey(payment => payment.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(payment => payment.CustomerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Refund>(entity =>
+        {
+            entity.ToTable("refunds");
+            entity.HasKey(refund => refund.Id);
+            entity.Property(refund => refund.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(refund => refund.Reason).HasMaxLength(500);
+            entity.Property(refund => refund.BankRefundId).HasMaxLength(200);
+            entity.HasIndex(refund => refund.OrderId);
+            entity.HasOne(refund => refund.Order)
+                .WithMany(order => order.Refunds)
+                .HasForeignKey(refund => refund.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(refund => refund.CustomerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Charge>(entity =>
+        {
+            entity.ToTable("charges");
+            entity.HasKey(charge => charge.Id);
+            entity.Property(charge => charge.Type).HasConversion<string>().HasMaxLength(40).IsRequired();
+            entity.Property(charge => charge.Payer).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(charge => charge.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(charge => charge.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(charge => charge.DriverSharePercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(charge => charge.Description).HasMaxLength(500);
+            entity.HasIndex(charge => charge.OrderId);
+            entity.HasIndex(charge => charge.Status);
+            entity.HasIndex(charge => charge.FreezeUntilUtc);
+            entity.HasOne(charge => charge.Order)
+                .WithMany(order => order.Charges)
+                .HasForeignKey(charge => charge.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(charge => charge.Driver)
+                .WithMany()
+                .HasForeignKey(charge => charge.DriverId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(charge => charge.PayerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Ticket>(entity =>
+        {
+            entity.ToTable("tickets");
+            entity.HasKey(ticket => ticket.Id);
+            entity.Property(ticket => ticket.Type).HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(ticket => ticket.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(ticket => ticket.Subject).HasMaxLength(200).IsRequired();
+            entity.Property(ticket => ticket.Description).HasMaxLength(2000).IsRequired();
+            entity.Property(ticket => ticket.Resolution).HasMaxLength(50);
+            entity.Property(ticket => ticket.ResolutionNote).HasMaxLength(2000);
+            entity.HasIndex(ticket => ticket.Status);
+            entity.HasIndex(ticket => ticket.CreatedByUserId);
+            entity.HasIndex(ticket => ticket.ChargeId)
+                .IsUnique()
+                .HasFilter("charge_id IS NOT NULL")
+                .HasDatabaseName("ux_tickets_charge");
+            entity.HasOne(ticket => ticket.Order)
+                .WithMany(order => order.Tickets)
+                .HasForeignKey(ticket => ticket.OrderId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(ticket => ticket.Charge)
+                .WithOne(charge => charge.Ticket)
+                .HasForeignKey<Ticket>(ticket => ticket.ChargeId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(ticket => ticket.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(ticket => ticket.ResolvedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<TicketMessage>(entity =>
+        {
+            entity.ToTable("ticket_messages");
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.Id).ValueGeneratedOnAdd();
+            entity.Property(message => message.Body).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(message => new { message.TicketId, message.CreatedAtUtc });
+            entity.HasOne(message => message.Ticket)
+                .WithMany(ticket => ticket.Messages)
+                .HasForeignKey(message => message.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(message => message.AuthorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayoutRequest>(entity =>
+        {
+            entity.ToTable("payout_requests");
+            entity.HasKey(payout => payout.Id);
+            entity.Property(payout => payout.Method).HasConversion<string>().HasMaxLength(10).IsRequired();
+            entity.Property(payout => payout.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(payout => payout.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(payout => payout.Destination).HasMaxLength(200).IsRequired();
+            entity.Property(payout => payout.ProviderPayoutId).HasMaxLength(200);
+            entity.Property(payout => payout.FailureReason).HasMaxLength(500);
+            entity.HasIndex(payout => payout.DriverId);
+            entity.HasIndex(payout => payout.Status);
+            entity.HasOne(payout => payout.Driver)
+                .WithMany()
+                .HasForeignKey(payout => payout.DriverId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LedgerAccount>(entity =>
+        {
+            entity.ToTable("ledger_accounts");
+            entity.HasKey(account => account.Id);
+            entity.Property(account => account.Code).HasMaxLength(100).IsRequired();
+            entity.Property(account => account.Name).HasMaxLength(200).IsRequired();
+            entity.HasIndex(account => account.Code).IsUnique();
+            entity.HasOne(account => account.Driver)
+                .WithMany()
+                .HasForeignKey(account => account.DriverId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LedgerTransaction>(entity =>
+        {
+            entity.ToTable("ledger_transactions");
+            entity.HasKey(transaction => transaction.Id);
+            entity.Property(transaction => transaction.ReferenceType).HasMaxLength(50).IsRequired();
+            entity.Property(transaction => transaction.Description).HasMaxLength(500).IsRequired();
+            entity.Property(transaction => transaction.IdempotencyKey).HasMaxLength(200);
+            entity.HasIndex(transaction => transaction.IdempotencyKey)
+                .IsUnique()
+                .HasFilter("idempotency_key IS NOT NULL");
+        });
+
+        modelBuilder.Entity<LedgerEntry>(entity =>
+        {
+            entity.ToTable("ledger_entries");
+            entity.HasKey(entry => entry.Id);
+            entity.Property(entry => entry.Id).ValueGeneratedOnAdd();
+            entity.Property(entry => entry.Debit).HasPrecision(12, 2).IsRequired();
+            entity.Property(entry => entry.Credit).HasPrecision(12, 2).IsRequired();
+            entity.HasIndex(entry => entry.AccountId);
+            entity.HasIndex(entry => entry.TransactionId);
+            entity.HasIndex(entry => entry.OrderId);
+            entity.HasOne(entry => entry.Transaction)
+                .WithMany(transaction => transaction.Entries)
+                .HasForeignKey(entry => entry.TransactionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(entry => entry.Account)
+                .WithMany(account => account.Entries)
+                .HasForeignKey(entry => entry.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SystemSetting>(entity =>
+        {
+            entity.ToTable("system_settings");
+            entity.HasKey(setting => setting.Key);
+            entity.Property(setting => setting.Key).HasMaxLength(100).IsRequired();
+            entity.Property(setting => setting.Value).IsRequired();
+            entity.Property(setting => setting.Description).HasMaxLength(500);
         });
     }
 }

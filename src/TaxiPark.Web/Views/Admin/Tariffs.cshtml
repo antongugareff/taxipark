@@ -1,0 +1,42 @@
+@model List<Tariff>
+@{
+    ViewData["Title"] = "Тарифы";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Тарифы</h1>
+        <p class="text-muted mb-0">Базовые ставки и стоимость за километр. Изменения применяются к новым заказам.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-action="Index">Назад</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Название</th><th>Базовая ставка</th><th>За км</th><th>Активен</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var tariff in Model)
+                {
+                    <tr>
+                        <td>@tariff.Name</td>
+                        <td colspan="4">
+                            <form asp-action="SaveTariff" method="post" class="row g-2 align-items-center">
+                                <input type="hidden" name="id" value="@tariff.Id" />
+                                <div class="col-sm-3"><input name="baseFee" value="@tariff.BaseFee.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" /></div>
+                                <div class="col-sm-3"><input name="perKmRate" value="@tariff.PerKmRate.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" /></div>
+                                <div class="col-sm-2">
+                                    <input type="checkbox" name="isActive" value="true" class="form-check-input" @(tariff.IsActive ? "checked" : "") />
+                                    <input type="hidden" name="isActive" value="false" />
+                                </div>
+                                <div class="col-sm-4"><button type="submit" class="btn btn-outline-primary w-100">Сохранить</button></div>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

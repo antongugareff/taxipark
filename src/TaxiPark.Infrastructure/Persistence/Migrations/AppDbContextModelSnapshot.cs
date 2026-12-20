@@ -233,6 +233,95 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.Charge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<decimal>("DriverSharePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("driver_share_percent");
+
+                    b.Property<DateTimeOffset?>("FreezeUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("freeze_until_utc");
+
+                    b.Property<int>("FundingSource")
+                        .HasColumnType("integer")
+                        .HasColumnName("funding_source");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Payer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payer");
+
+                    b.Property<Guid>("PayerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payer_user_id");
+
+                    b.Property<DateTimeOffset?>("ResolvedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_charges");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_charges_driver_id");
+
+                    b.HasIndex("FreezeUntilUtc")
+                        .HasDatabaseName("ix_charges_freeze_until_utc");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_charges_order_id");
+
+                    b.HasIndex("PayerUserId")
+                        .HasDatabaseName("ix_charges_payer_user_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_charges_status");
+
+                    b.ToTable("charges", (string)null);
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Driver", b =>
                 {
                     b.Property<Guid>("Id")
@@ -278,6 +367,71 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_drivers_user_id");
 
                     b.ToTable("drivers", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.DriverOffer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double?>("DistanceToPickupMeters")
+                        .HasColumnType("double precision")
+                        .HasColumnName("distance_to_pickup_meters");
+
+                    b.Property<Guid>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<int>("OfferRound")
+                        .HasColumnType("integer")
+                        .HasColumnName("offer_round");
+
+                    b.Property<DateTimeOffset>("OfferedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("offered_at_utc");
+
+                    b.Property<decimal>("OfferedPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("offered_price");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTimeOffset?>("RespondedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_driver_offers");
+
+                    b.HasIndex("DriverId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_driver_offers_pending_driver")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_driver_offers_pending_order")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("OrderId", "OfferRound")
+                        .HasDatabaseName("ix_driver_offers_order_id_offer_round");
+
+                    b.ToTable("driver_offers", (string)null);
                 });
 
             modelBuilder.Entity("TaxiPark.Core.Domain.DriverPosition", b =>
@@ -344,6 +498,131 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.ToTable("driver_positions", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_accounts");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ledger_accounts_code");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_ledger_accounts_driver_id");
+
+                    b.ToTable("ledger_accounts", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Credit")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("credit");
+
+                    b.Property<decimal>("Debit")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("debit");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_entries");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_ledger_entries_account_id");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_ledger_entries_order_id");
+
+                    b.HasIndex("TransactionId")
+                        .HasDatabaseName("ix_ledger_entries_transaction_id");
+
+                    b.ToTable("ledger_entries", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_id");
+
+                    b.Property<string>("ReferenceType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("reference_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_transactions");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ledger_transactions_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.ToTable("ledger_transactions", (string)null);
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -351,13 +630,58 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<DateTimeOffset?>("AssignedAtUtc")
+                    b.Property<DateTimeOffset?>("AcceptedAtUtc")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("assigned_at_utc");
+                        .HasColumnName("accepted_at_utc");
+
+                    b.Property<double?>("AcceptedLatitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("accepted_latitude");
+
+                    b.Property<double?>("AcceptedLongitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("accepted_longitude");
+
+                    b.Property<DateTimeOffset?>("ArrivedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("arrived_at_utc");
 
                     b.Property<Guid?>("AssignedDriverId")
                         .HasColumnType("uuid")
                         .HasColumnName("assigned_driver_id");
+
+                    b.Property<int>("AutoCancelMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("auto_cancel_minutes");
+
+                    b.Property<decimal>("BasePrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("base_price");
+
+                    b.Property<decimal>("BoostAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("boost_amount");
+
+                    b.Property<decimal>("BoostMaxPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("boost_max_percent");
+
+                    b.Property<int>("BoostStep")
+                        .HasColumnType("integer")
+                        .HasColumnName("boost_step");
+
+                    b.Property<decimal>("CancelDistanceThresholdPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("cancel_distance_threshold_percent");
+
+                    b.Property<decimal>("CancelFeePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("cancel_fee_percent");
 
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(500)
@@ -368,20 +692,31 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at_utc");
 
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
-                    b.Property<Guid>("CreatedByUserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by_user_id");
-
                     b.Property<string>("CustomerName")
+                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("customer_name");
 
                     b.Property<string>("CustomerPhone")
+                        .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("customer_phone");
@@ -390,7 +725,12 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_user_id");
 
+                    b.Property<DateTimeOffset?>("DriverEnRouteAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("driver_en_route_at_utc");
+
                     b.Property<string>("DropoffAddress")
+                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("dropoff_address");
@@ -407,11 +747,6 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("estimated_distance_meters");
 
-                    b.Property<decimal>("EstimatedPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
-                        .HasColumnName("estimated_price");
-
                     b.Property<int?>("FinalDistanceMeters")
                         .HasColumnType("integer")
                         .HasColumnName("final_distance_meters");
@@ -421,7 +756,20 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("final_price");
 
+                    b.Property<DateTimeOffset?>("LastOfferResolvedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_offer_resolved_at_utc");
+
+                    b.Property<int>("OfferRound")
+                        .HasColumnType("integer")
+                        .HasColumnName("offer_round");
+
+                    b.Property<DateTimeOffset?>("PaymentDeadlineAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_deadline_at_utc");
+
                     b.Property<string>("PickupAddress")
+                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("pickup_address");
@@ -433,6 +781,14 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Property<double>("PickupLongitude")
                         .HasColumnType("double precision")
                         .HasColumnName("pickup_longitude");
+
+                    b.Property<DateTimeOffset?>("SearchDeadlineAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("search_deadline_at_utc");
+
+                    b.Property<DateTimeOffset?>("SearchStartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("search_started_at_utc");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -454,19 +810,71 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("tariff_per_km_rate");
 
+                    b.Property<decimal>("TotalPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("total_price");
+
+                    b.Property<decimal?>("WaitFeeAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("wait_fee_amount");
+
+                    b.Property<int?>("WaitFeeMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("wait_fee_minutes");
+
+                    b.Property<DateTimeOffset?>("WaitForDriverUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("wait_for_driver_until_utc");
+
+                    b.Property<int>("WaitFreeMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("wait_free_minutes");
+
+                    b.Property<DateTimeOffset?>("WaitFreeUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("wait_free_until_utc");
+
+                    b.Property<decimal>("WaitInitialPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("wait_initial_percent");
+
+                    b.Property<decimal>("WaitMaxPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("wait_max_percent");
+
+                    b.Property<int>("WaitPaidMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("wait_paid_minutes");
+
+                    b.Property<DateTimeOffset?>("WaitPaidUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("wait_paid_until_utc");
+
+                    b.Property<DateTimeOffset?>("WaitStartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("wait_started_at_utc");
+
+                    b.Property<decimal>("WaitStepPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("wait_step_percent");
+
                     b.HasKey("Id")
                         .HasName("pk_orders");
 
                     b.HasIndex("AssignedDriverId")
                         .IsUnique()
                         .HasDatabaseName("ux_orders_active_driver")
-                        .HasFilter("assigned_driver_id IS NOT NULL AND status IN ('Assigned', 'DriverEnRoute', 'Arrived', 'InProgress')");
-
-                    b.HasIndex("CreatedByUserId")
-                        .HasDatabaseName("ix_orders_created_by_user_id");
+                        .HasFilter("assigned_driver_id IS NOT NULL AND status IN ('Accepted', 'DriverEnRoute', 'Arrived', 'InProgress')");
 
                     b.HasIndex("CustomerUserId")
-                        .HasDatabaseName("ix_orders_customer_user_id");
+                        .IsUnique()
+                        .HasDatabaseName("ux_orders_active_customer")
+                        .HasFilter("customer_user_id IS NOT NULL AND status IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress')");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_orders_status");
@@ -476,8 +884,6 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
                     b.ToTable("orders", null, t =>
                         {
-                            t.HasCheckConstraint("ck_orders_customer", "\"customer_user_id\" IS NOT NULL OR (\"customer_name\" IS NOT NULL AND \"customer_phone\" IS NOT NULL)");
-
                             t.HasCheckConstraint("ck_orders_dropoff_latitude", "\"dropoff_latitude\" BETWEEN -90 AND 90");
 
                             t.HasCheckConstraint("ck_orders_dropoff_longitude", "\"dropoff_longitude\" BETWEEN -180 AND 180");
@@ -486,7 +892,9 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_orders_pickup_longitude", "\"pickup_longitude\" BETWEEN -180 AND 180");
 
-                            t.HasCheckConstraint("ck_orders_status", "\"status\" IN ('New', 'Assigned', 'DriverEnRoute', 'Arrived', 'InProgress', 'Completed', 'Cancelled')");
+                            t.HasCheckConstraint("ck_orders_prices", "\"base_price\" >= 0 AND \"boost_amount\" >= 0 AND \"total_price\" >= 0");
+
+                            t.HasCheckConstraint("ck_orders_status", "\"status\" IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress', 'Completed', 'Cancelled')");
                         });
                 });
 
@@ -534,6 +942,241 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.ToTable("order_status_history", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CardMask")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("card_mask");
+
+                    b.Property<string>("CardToken")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("card_token");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CustomerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_user_id");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("PayUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("pay_url");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_payment_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("purpose");
+
+                    b.Property<decimal>("RefundedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("refunded_amount");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payments");
+
+                    b.HasIndex("CustomerUserId")
+                        .HasDatabaseName("ix_payments_customer_user_id");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_payments_order_id");
+
+                    b.HasIndex("ProviderPaymentId")
+                        .HasDatabaseName("ix_payments_provider_payment_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_payments_status");
+
+                    b.ToTable("payments", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.PayoutRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("destination");
+
+                    b.Property<Guid>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at_utc");
+
+                    b.Property<string>("ProviderPayoutId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_payout_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payout_requests");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_payout_requests_driver_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_payout_requests_status");
+
+                    b.ToTable("payout_requests", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Refund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BankRefundId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bank_refund_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CustomerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_user_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refunds");
+
+                    b.HasIndex("CustomerUserId")
+                        .HasDatabaseName("ix_refunds_customer_user_id");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_refunds_order_id");
+
+                    b.ToTable("refunds", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.SystemSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("value");
+
+                    b.HasKey("Key")
+                        .HasName("pk_system_settings");
+
+                    b.ToTable("system_settings", (string)null);
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Tariff", b =>
                 {
                     b.Property<Guid>("Id")
@@ -576,6 +1219,137 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_tariffs_amounts", "base_fee >= 0 AND per_km_rate >= 0");
                         });
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Ticket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ChargeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charge_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("resolution");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolved_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tickets");
+
+                    b.HasIndex("ChargeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tickets_charge")
+                        .HasFilter("charge_id IS NOT NULL");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_tickets_created_by_user_id");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_tickets_order_id");
+
+                    b.HasIndex("ResolvedByUserId")
+                        .HasDatabaseName("ix_tickets_resolved_by_user_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_tickets_status");
+
+                    b.ToTable("tickets", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.TicketMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_user_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsStaff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_staff");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ticket_messages");
+
+                    b.HasIndex("AuthorUserId")
+                        .HasDatabaseName("ix_ticket_messages_author_user_id");
+
+                    b.HasIndex("TicketId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_ticket_messages_ticket_id_created_at_utc");
+
+                    b.ToTable("ticket_messages", (string)null);
                 });
 
             modelBuilder.Entity("TaxiPark.Core.Domain.Trip", b =>
@@ -651,6 +1425,16 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer")
                         .HasColumnName("access_failed_count");
+
+                    b.Property<string>("BankCardMask")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("bank_card_mask");
+
+                    b.Property<string>("BankCardToken")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bank_card_token");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -789,6 +1573,33 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asp_net_user_tokens_asp_net_users_user_id");
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.Charge", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_charges_drivers_driver_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Order", "Order")
+                        .WithMany("Charges")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_charges_orders_order_id");
+
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PayerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_charges_asp_net_users_payer_user_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Driver", b =>
                 {
                     b.HasOne("TaxiPark.Core.Domain.Car", "Car")
@@ -805,6 +1616,27 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_drivers_asp_net_users_user_id");
 
                     b.Navigation("Car");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.DriverOffer", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_driver_offers_drivers_driver_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Order", "Order")
+                        .WithMany("Offers")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_driver_offers_orders_order_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("TaxiPark.Core.Domain.DriverPosition", b =>
@@ -827,6 +1659,38 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerAccount", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ledger_accounts_drivers_driver_id");
+
+                    b.Navigation("Driver");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerEntry", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.LedgerAccount", "Account")
+                        .WithMany("Entries")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_ledger_accounts_account_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.LedgerTransaction", "Transaction")
+                        .WithMany("Entries")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_ledger_transactions_transaction_id");
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Transaction");
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Order", b =>
                 {
                     b.HasOne("TaxiPark.Core.Domain.Driver", "AssignedDriver")
@@ -837,15 +1701,8 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
                     b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
-                        .HasForeignKey("CreatedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_orders_asp_net_users_created_by_user_id");
-
-                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
                         .HasForeignKey("CustomerUserId")
-                        .OnDelete(DeleteBehavior.SetNull)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_orders_asp_net_users_customer_user_id");
 
                     b.HasOne("TaxiPark.Core.Domain.Tariff", "Tariff")
@@ -876,6 +1733,107 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_order_status_history_orders_order_id");
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Payment", b =>
+                {
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payments_asp_net_users_customer_user_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Order", "Order")
+                        .WithMany("Payments")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_payments_orders_order_id");
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.PayoutRequest", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payout_requests_drivers_driver_id");
+
+                    b.Navigation("Driver");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Refund", b =>
+                {
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refunds_asp_net_users_customer_user_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Order", "Order")
+                        .WithMany("Refunds")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_refunds_orders_order_id");
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Ticket", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Charge", "Charge")
+                        .WithOne("Ticket")
+                        .HasForeignKey("TaxiPark.Core.Domain.Ticket", "ChargeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tickets_charges_charge_id");
+
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tickets_asp_net_users_created_by_user_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Order", "Order")
+                        .WithMany("Tickets")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tickets_orders_order_id");
+
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tickets_asp_net_users_resolved_by_user_id");
+
+                    b.Navigation("Charge");
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.TicketMessage", b =>
+                {
+                    b.HasOne("TaxiPark.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ticket_messages_asp_net_users_author_user_id");
+
+                    b.HasOne("TaxiPark.Core.Domain.Ticket", "Ticket")
+                        .WithMany("Messages")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ticket_messages_tickets_ticket_id");
+
+                    b.Navigation("Ticket");
                 });
 
             modelBuilder.Entity("TaxiPark.Core.Domain.Trip", b =>
@@ -913,6 +1871,11 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Navigation("Trips");
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.Charge", b =>
+                {
+                    b.Navigation("Ticket");
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Driver", b =>
                 {
                     b.Navigation("AssignedOrders");
@@ -922,9 +1885,29 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Navigation("Trips");
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerAccount", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.LedgerTransaction", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Order", b =>
                 {
+                    b.Navigation("Charges");
+
+                    b.Navigation("Offers");
+
+                    b.Navigation("Payments");
+
+                    b.Navigation("Refunds");
+
                     b.Navigation("StatusHistory");
+
+                    b.Navigation("Tickets");
 
                     b.Navigation("Trip");
                 });
@@ -932,6 +1915,11 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxiPark.Core.Domain.Tariff", b =>
                 {
                     b.Navigation("Orders");
+                });
+
+            modelBuilder.Entity("TaxiPark.Core.Domain.Ticket", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("TaxiPark.Core.Domain.Trip", b =>

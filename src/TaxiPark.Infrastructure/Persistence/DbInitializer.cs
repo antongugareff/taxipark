@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,8 @@ using TaxiPark.Infrastructure.Identity;
 namespace TaxiPark.Infrastructure.Persistence;
 
 /// <summary>
-/// Idempotent demo-data seeder: roles, demo accounts, cars, tariffs and drivers.
+/// Idempotent demo-data seeder: roles, demo accounts, cars, tariffs, drivers,
+/// system settings, ledger accounts and the Volsk service boundary.
 /// The password can be overridden through the Seed__DemoPassword environment variable.
 /// </summary>
 public static class DbInitializer
@@ -32,7 +34,7 @@ public static class DbInitializer
         }
 
         await EnsureUserAsync(userManager, "admin@taxipark.local", "Администратор", "+7 900 000-00-00", password, RoleNames.Admin);
-        await EnsureUserAsync(userManager, "dispatcher@taxipark.local", "Анна Иванова", "+7 900 000-00-03", password, RoleNames.Dispatcher);
+        await EnsureUserAsync(userManager, "support@taxipark.local", "Служба поддержки", "+7 900 000-00-05", password, RoleNames.Support);
         await EnsureUserAsync(userManager, "customer@taxipark.local", "Ольга Кузнецова", "+7 900 000-00-04", password, RoleNames.Customer);
 
         var driver1 = await EnsureUserAsync(userManager, "driver1@taxipark.local", "Иван Петров", "+7 900 000-00-01", password, RoleNames.Driver);
@@ -46,6 +48,9 @@ public static class DbInitializer
 
         await EnsureDriverAsync(db, driver1, car1);
         await EnsureDriverAsync(db, driver2, car2);
+
+        await EnsureSettingsAsync(db);
+        await EnsureLedgerAccountsAsync(db);
 
         await db.SaveChangesAsync();
     }
@@ -142,14 +147,16 @@ public static class DbInitializer
         var driver = await db.Drivers.FirstOrDefaultAsync(item => item.UserId == user.Id);
         if (driver is null)
         {
-            db.Drivers.Add(new Driver
+            driver = new Driver
             {
                 UserId = user.Id,
                 CarId = car.Id,
                 IsActive = true,
                 IsOnline = false,
                 CreatedAtUtc = DateTimeOffset.UtcNow
-            });
+            };
+            db.Drivers.Add(driver);
+            await db.SaveChangesAsync();
             return;
         }
 
@@ -157,6 +164,99 @@ public static class DbInitializer
         {
             driver.CarId = car.Id;
         }
+
+    }
+
+    private static async Task EnsureSettingsAsync(AppDbContext db)
+    {
+        var existing = await db.SystemSettings.Select(setting => setting.Key).ToListAsync();
+        var existingSet = existing.ToHashSet(StringComparer.Ordinal);
+
+        foreach (var pair in SettingsDefaults.Values)
+        {
+            if (existingSet.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            db.SystemSettings.Add(new SystemSetting
+            {
+                Key = pair.Key,
+                Value = pair.Value.Value,
+                Description = pair.Value.Description,
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            });
+        }
+
+        if (!existingSet.Contains(SettingsKeys.CityBoundaryGeoJson))
+        {
+            var geoJson = await ReadEmbeddedVolskBoundaryAsync();
+            db.SystemSettings.Add(new SystemSetting
+            {
+                Key = SettingsKeys.CityBoundaryGeoJson,
+                Value = geoJson,
+                Description = "Граница зоны обслуживания Вольск (GeoJSON)",
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            });
+        }
+    }
+
+    private static async Task EnsureLedgerAccountsAsync(AppDbContext db)
+    {
+        var globalAccounts = new[]
+        {
+            (LedgerAccountCodes.BankClearing, "Банковский клиринг"),
+            (LedgerAccountCodes.Escrow, "Escrow клиентских средств"),
+            (LedgerAccountCodes.ChargeClearing, "Замороженные удержания"),
+            (LedgerAccountCodes.OrganizationRevenue, "Выручка организации"),
+            (LedgerAccountCodes.PayoutClearing, "Выплаты в обработке")
+        };
+
+        var existing = await db.LedgerAccounts.Select(account => account.Code).ToListAsync();
+        var existingSet = existing.ToHashSet(StringComparer.Ordinal);
+
+        foreach (var account in globalAccounts)
+        {
+            if (!existingSet.Contains(account.Item1))
+            {
+                db.LedgerAccounts.Add(new LedgerAccount
+                {
+                    Code = account.Item1,
+                    Name = account.Item2
+                });
+            }
+        }
+
+        var drivers = await db.Drivers.Select(driver => driver.Id).ToListAsync();
+        foreach (var driverId in drivers)
+        {
+            await EnsureDriverLedgerAsync(db, driverId);
+        }
+    }
+
+    private static async Task EnsureDriverLedgerAsync(AppDbContext db, Guid driverId)
+    {
+        var code = LedgerAccountCodes.Driver(driverId);
+        if (await db.LedgerAccounts.AnyAsync(account => account.Code == code))
+        {
+            return;
+        }
+
+        db.LedgerAccounts.Add(new LedgerAccount
+        {
+            Code = code,
+            Name = "Рабочий баланс водителя",
+            DriverId = driverId
+        });
+    }
+
+    private static async Task<string> ReadEmbeddedVolskBoundaryAsync()
+    {
+        var assembly = typeof(DbInitializer).Assembly;
+        await using var stream = assembly.GetManifestResourceStream("TaxiPark.Infrastructure.volsk-boundary.json")
+            ?? throw new InvalidOperationException("Embedded Volsk boundary resource not found.");
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
     }
 
     private static void EnsureSucceeded(IdentityResult result, string what)

@@ -11,11 +11,23 @@
     <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
 </div>
 
+@if (Model.NoDriversWarning)
+{
+    <div class="alert alert-warning">
+        <h2 class="h5">Сейчас в Вольске нет водителей на линии</h2>
+        <p class="mb-3">Можно создать заказ и ждать появления водителя. Заказ будет оплачен сразу, а при отсутствии водителя автоматически отменится через 15 минут с полным возвратом.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-primary">Создать заказ и ждать</button>
+            <a class="btn btn-outline-secondary" asp-action="Index">Отменить создание</a>
+        </div>
+    </div>
+}
+
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm">
             <div class="card-body p-4">
-                <form asp-action="Create" method="post">
+                <form id="order-form" asp-action="Create" method="post">
                     <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
 
                     <div class="mb-3">
@@ -67,7 +79,24 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="btn btn-primary mt-4">Создать заказ</button>
+                    <div class="mb-3 mt-3">
+                        <label asp-for="Comment" class="form-label"></label>
+                        <textarea asp-for="Comment" class="form-control" rows="2" maxlength="200" placeholder="Например: подъезд со двора, домофон 123"></textarea>
+                        <span asp-validation-for="Comment" class="text-danger small"></span>
+                        <div class="form-text">Необязательно. Комментарий увидит водитель после принятия заказа.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="BoostAmount" class="form-label"></label>
+                        <input asp-for="BoostAmount" class="form-control" step="50" min="0" />
+                        <span asp-validation-for="BoostAmount" class="text-danger small"></span>
+                        <div class="form-text">Кратно 50 ₽, не более 100% базовой стоимости. Надбавка делится 90/10.</div>
+                    </div>
+
+                    @if (!Model.NoDriversWarning)
+                    {
+                        <button type="submit" name="WaitForDrivers" value="false" class="btn btn-primary mt-2">Создать заказ</button>
+                    }
                 </form>
             </div>
         </div>
@@ -78,11 +107,13 @@
             <div class="card-body">
                 <h2 class="h5">Как это работает</h2>
                 <ol class="text-muted small mb-0">
-                    <li>Вы выбираете точки на карте (пока координатами) и тариф.</li>
-                    <li>Система считает предварительное расстояние по Хаверсину и стоимость.</li>
-                    <li>Диспетчер назначает свободного водителя.</li>
-                    <li>Водитель передаёт геопозицию, а вы видите статус и машину.</li>
-                    <li>После поездки итоговая стоимость считается по фактическому треку.</li>
+                    <li>Вы выбираете точки на карте и тариф.</li>
+                    <li>Система считает стоимость по Хаверсину; цена фиксируется.</li>
+                    <li>Вы оплачиваете заказ картой, деньги резервируются.</li>
+                    <li>Ближайший свободный водитель получает предложение на 30 секунд.</li>
+                    <li>Если водитель отказался — предложение уходит следующему.</li>
+                    <li>Комментарий и телефон водитель видит только после принятия.</li>
+                    <li>Если никто не принял, можно увеличить надбавку или отменить заказ.</li>
                 </ol>
             </div>
         </div>

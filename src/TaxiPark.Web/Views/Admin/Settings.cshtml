@@ -1,0 +1,50 @@
+@model List<SystemSetting>
+@{
+    ViewData["Title"] = "Настройки системы";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Настройки системы</h1>
+        <p class="text-muted mb-0">Все бизнес-параметры. Новые значения применяются к новым событиям, заказам, ожиданиям и штрафам.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-action="Index">Назад</a>
+</div>
+
+<form asp-action="SaveSettings" method="post">
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 28%">Ключ</th>
+                        <th>Описание</th>
+                        <th style="width: 30%">Значение</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var setting in Model)
+                    {
+                        <tr>
+                            <td class="small font-monospace">@setting.Key</td>
+                            <td class="small text-muted">@setting.Description</td>
+                            <td>
+                                @if (setting.Key == SettingsKeys.CityBoundaryGeoJson)
+                                {
+                                    <textarea name="values[@setting.Key]" class="form-control font-monospace" rows="5">@setting.Value</textarea>
+                                }
+                                else
+                                {
+                                    <input name="values[@setting.Key]" value="@setting.Value" class="form-control" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+        </div>
+    </div>
+</form>

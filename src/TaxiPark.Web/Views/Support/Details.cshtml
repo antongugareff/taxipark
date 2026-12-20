@@ -1,0 +1,112 @@
+@model Ticket
+@{
+    ViewData["Title"] = "Тикет";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+    <div>
+        <h1 class="h3 mb-1">Тикет #@Model.Id.ToString("N").Substring(0, 8)</h1>
+        <p class="text-muted mb-0">@Model.Type.ToRussian() · @Model.CreatedAtUtc.ToVolskTime()</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h5 mb-0">@Model.Subject</h2>
+                    <span class="badge bg-secondary">@Model.Status.ToRussian()</span>
+                </div>
+                <p class="mb-0">@Model.Description</p>
+                <hr />
+                <div class="small text-muted">
+                    Заказ: @(Model.OrderId is null ? "—" : "#" + Model.OrderId.Value.ToString("N").Substring(0, 8))
+                    @if (Model.Order is not null)
+                    {
+                        <text> · @Model.Order.PickupAddress → @Model.Order.DropoffAddress · @Model.Order.Status.ToRussian()</text>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Переписка</h2>
+                @if (Model.Messages.Count == 0)
+                {
+                    <p class="text-muted">Сообщений пока нет.</p>
+                }
+                else
+                {
+                    @foreach (var message in Model.Messages.OrderBy(item => item.CreatedAtUtc))
+                    {
+                        <div class="border rounded p-2 mb-2 @(message.IsStaff ? "bg-light" : "")">
+                            <div class="small text-muted">@(message.IsStaff ? "Поддержка" : "Клиент") · @message.CreatedAtUtc.ToVolskTime()</div>
+                            <div>@message.Body</div>
+                        </div>
+                    }
+                }
+                <form asp-action="AddMessage" asp-route-id="@Model.Id" method="post" class="mt-3">
+                    <textarea name="body" class="form-control" rows="2" placeholder="Ответ поддержки"></textarea>
+                    <button type="submit" class="btn btn-outline-primary btn-sm mt-2">Отправить</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        @if (Model.Charge is not null)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Удержание</h2>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Тип</span><span>@Model.Charge.Type.ToRussian()</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Сумма</span><span>@Model.Charge.Amount.ToString("0.00") ₽</span></div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Статус</span><span>@Model.Charge.Status.ToRussian()</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Заморозка до</span><span>@(Model.Charge.FreezeUntilUtc?.ToVolskTime() ?? "—")</span></div>
+                </div>
+            </div>
+        }
+
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Решение</h2>
+                @if (Model.Status is not (TicketStatus.Resolved or TicketStatus.Closed))
+                {
+                    <form asp-action="Resolve" asp-route-id="@Model.Id" method="post" class="mb-2">
+                        <input type="hidden" name="refund" value="true" />
+                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование возврата"></textarea>
+                        <button type="submit" class="btn btn-success w-100">Признать отмену обоснованной и вернуть средства</button>
+                    </form>
+                    <form asp-action="Resolve" asp-route-id="@Model.Id" method="post">
+                        <input type="hidden" name="refund" value="false" />
+                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование отказа"></textarea>
+                        <button type="submit" class="btn btn-outline-danger w-100">Оставить удержание</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="mb-0">
+                        <div><strong>@(Model.Resolution == "Refunded" ? "Средства возвращены" : "Удержание оставлено")</strong></div>
+                        <div class="small text-muted">@Model.ResolutionNote</div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Model.OrderId is not null)
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Штраф водителю</h2>
+                    <p class="small text-muted">Если обращение о неявке водителя подтверждено, поддержка может применить штраф 300 ₽.</p>
+                    <form asp-action="IssueDriverNoShowFine" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Применить штраф водителю за неявку?');">
+                        <button type="submit" class="btn btn-outline-danger w-100">Применить штраф за неявку</button>
+                    </form>
+                </div>
+            </div>
+        }
+    </div>
+</div>
