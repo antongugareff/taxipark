@@ -185,7 +185,7 @@
 
 ## 11. Администрирование
 
-Все параметры хранятся в `system_settings` и доступны администратору:
+Все параметры хранятся в `system_settings` и доступны администратору. Каждое изменение записывается в `setting_changes` (старое и новое значение, кто и когда изменил):
 
 - ожидание: бесплатные/платные минуты, проценты, максимум;
 - отмена: порог 20%, ставка 20%;
@@ -213,7 +213,7 @@
 - `tickets`, `ticket_messages`;
 - `payout_requests`;
 - `ledger_accounts`, `ledger_transactions`, `ledger_entries`;
-- `system_settings`.
+- `system_settings`, `setting_changes`.
 
 Ключевые ограничения:
 

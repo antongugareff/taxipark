@@ -37,9 +37,16 @@ public sealed class SettingsService
     public async Task<List<SystemSetting>> GetAllAsync()
         => await _db.SystemSettings.OrderBy(setting => setting.Key).ToListAsync();
 
-    public async Task SetValueAsync(string key, string value, Guid? userId)
+    public Task<List<SettingChange>> GetRecentChangesAsync(int take = 50)
+        => _db.SettingChanges
+            .OrderByDescending(change => change.ChangedAtUtc)
+            .Take(take)
+            .ToListAsync();
+
+    public async Task SetValueAsync(string key, string value, Guid? userId, string? changedByName = null)
     {
         var setting = await _db.SystemSettings.FirstOrDefaultAsync(item => item.Key == key);
+        var oldValue = setting?.Value;
         if (setting is null)
         {
             setting = new SystemSetting
@@ -51,9 +58,23 @@ public sealed class SettingsService
             _db.SystemSettings.Add(setting);
         }
 
+        if (string.Equals(oldValue, value, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         setting.Value = value;
         setting.UpdatedAtUtc = DateTimeOffset.UtcNow;
         setting.UpdatedByUserId = userId;
+        _db.SettingChanges.Add(new SettingChange
+        {
+            Key = key,
+            OldValue = oldValue,
+            NewValue = value,
+            ChangedByUserId = userId,
+            ChangedByName = changedByName,
+            ChangedAtUtc = setting.UpdatedAtUtc
+        });
     }
 
     public async Task<OrderPolicySnapshot> GetOrderPolicyAsync()

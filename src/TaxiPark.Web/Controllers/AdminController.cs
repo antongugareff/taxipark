@@ -77,7 +77,12 @@ public sealed class AdminController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Settings() => View(await _settings.GetAllAsync());
+    public async Task<IActionResult> Settings()
+        => View(new AdminSettingsViewModel
+        {
+            Settings = await _settings.GetAllAsync(),
+            Changes = await _settings.GetRecentChangesAsync()
+        });
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -130,7 +135,7 @@ public sealed class AdminController : Controller
             if (values.TryGetValue(setting.Key, out var value) &&
                 !string.Equals(setting.Value, value, StringComparison.Ordinal))
             {
-                await _settings.SetValueAsync(setting.Key, value, user.Id);
+                await _settings.SetValueAsync(setting.Key, value, user.Id, user.FullName);
             }
         }
 

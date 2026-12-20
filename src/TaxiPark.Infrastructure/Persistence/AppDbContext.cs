@@ -31,6 +31,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<LedgerTransaction> LedgerTransactions => Set<LedgerTransaction>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<SettingChange> SettingChanges => Set<SettingChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -468,6 +469,16 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(setting => setting.Key).HasMaxLength(100).IsRequired();
             entity.Property(setting => setting.Value).IsRequired();
             entity.Property(setting => setting.Description).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<SettingChange>(entity =>
+        {
+            entity.ToTable("setting_changes");
+            entity.HasKey(change => change.Id);
+            entity.Property(change => change.Key).HasMaxLength(100).IsRequired();
+            entity.Property(change => change.NewValue).IsRequired();
+            entity.Property(change => change.ChangedByName).HasMaxLength(200);
+            entity.HasIndex(change => change.ChangedAtUtc);
         });
     }
 }

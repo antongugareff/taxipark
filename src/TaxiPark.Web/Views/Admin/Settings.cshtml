@@ -1,4 +1,4 @@
-@model List<SystemSetting>
+@model AdminSettingsViewModel
 @{
     ViewData["Title"] = "Настройки системы";
 }
@@ -23,7 +23,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var setting in Model)
+                    @foreach (var setting in Model.Settings)
                     {
                         <tr>
                             <td class="small font-monospace">@setting.Key</td>
@@ -48,3 +48,40 @@
         </div>
     </div>
 </form>
+
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-body">
+        <h2 class="h5 mb-1">Аудит изменений</h2>
+        <p class="small text-muted mb-3">Последние изменения значений. Полная история хранится в таблице setting_changes.</p>
+        @if (Model.Changes.Count == 0)
+        {
+            <p class="text-muted mb-0">Изменений пока нет.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Время</th><th>Ключ</th><th>Было</th><th>Стало</th><th>Кто</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var change in Model.Changes)
+                        {
+                            var oldValue = change.OldValue ?? "—";
+                            var newValue = change.NewValue;
+                            if (oldValue.Length > 120) { oldValue = oldValue[..120] + "…"; }
+                            if (newValue.Length > 120) { newValue = newValue[..120] + "…"; }
+                            <tr>
+                                <td class="small text-nowrap">@change.ChangedAtUtc.ToVolskTime()</td>
+                                <td class="small font-monospace">@change.Key</td>
+                                <td class="small"><code>@oldValue</code></td>
+                                <td class="small"><code>@newValue</code></td>
+                                <td class="small">@(change.ChangedByName ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
