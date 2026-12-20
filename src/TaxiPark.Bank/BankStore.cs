@@ -1,167 +1,116 @@
-using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace TaxiPark.Bank;
 
 public sealed class BankStore
 {
-    private readonly object _lock = new();
-    private readonly string _path;
-    private BankState _state;
+    private readonly IDbContextFactory<BankDbContext> _factory;
 
-    public BankStore(IConfiguration configuration, IWebHostEnvironment environment)
+    public BankStore(IDbContextFactory<BankDbContext> factory)
     {
-        _path = configuration["Bank:DataFile"] ?? Path.Combine(environment.ContentRootPath, "bank-state.json");
-        _state = Load();
+        _factory = factory;
     }
 
     public BankPayment? FindPayment(string id)
     {
-        lock (_lock)
-        {
-            return _state.Payments.FirstOrDefault(item => item.Id == id);
-        }
+        using var db = _factory.CreateDbContext();
+        return db.Payments.AsNoTracking().FirstOrDefault(item => item.Id == id);
     }
 
     public BankPayout? FindPayout(string id)
     {
-        lock (_lock)
-        {
-            return _state.Payouts.FirstOrDefault(item => item.Id == id);
-        }
+        using var db = _factory.CreateDbContext();
+        return db.Payouts.AsNoTracking().FirstOrDefault(item => item.Id == id);
     }
 
     public bool HasCard(string token)
     {
-        lock (_lock)
-        {
-            return _state.Cards.Any(item => item.Token == token);
-        }
+        using var db = _factory.CreateDbContext();
+        return db.Cards.Any(item => item.Token == token);
     }
 
     public void AddPayment(BankPayment payment)
     {
-        lock (_lock)
-        {
-            _state.Payments.Add(payment);
-            SaveUnsafe();
-        }
+        using var db = _factory.CreateDbContext();
+        db.Payments.Add(payment);
+        db.SaveChanges();
     }
 
-    public BankCard EnsureCard(string cardNumber)
+    public BankPayment? PayPayment(string paymentId, string cardNumber)
     {
-        lock (_lock)
+        using var db = _factory.CreateDbContext();
+        var payment = db.Payments.FirstOrDefault(item => item.Id == paymentId);
+        if (payment is null)
         {
-            var mask = "**** **** **** " + cardNumber[^4..];
-            var card = new BankCard
-            {
-                Token = Guid.NewGuid().ToString("N"),
-                Mask = mask,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _state.Cards.Add(card);
-            SaveUnsafe();
-            return card;
+            return null;
         }
+
+        var card = new BankCard
+        {
+            Token = Guid.NewGuid().ToString("N"),
+            Mask = "**** **** **** " + cardNumber[^4..],
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        db.Cards.Add(card);
+        payment.Status = "Paid";
+        payment.CardToken = card.Token;
+        payment.CardMask = card.Mask;
+        payment.PaidAtUtc = DateTimeOffset.UtcNow;
+        db.SaveChanges();
+        return payment;
     }
 
     public BankTransaction AddCharge(string token, decimal amount, string reference)
     {
-        lock (_lock)
+        using var db = _factory.CreateDbContext();
+        var transaction = new BankTransaction
         {
-            var transaction = new BankTransaction
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Type = "Charge",
-                Amount = amount,
-                Reference = reference,
-                CardToken = token,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _state.Transactions.Add(transaction);
-            SaveUnsafe();
-            return transaction;
-        }
+            Id = Guid.NewGuid().ToString("N"),
+            Type = "Charge",
+            Amount = amount,
+            Reference = reference,
+            CardToken = token,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        db.Transactions.Add(transaction);
+        db.SaveChanges();
+        return transaction;
     }
 
     public BankTransaction AddRefund(string token, decimal amount, string reference)
     {
-        lock (_lock)
+        using var db = _factory.CreateDbContext();
+        var transaction = new BankTransaction
         {
-            var transaction = new BankTransaction
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Type = "Refund",
-                Amount = amount,
-                Reference = reference,
-                CardToken = token,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _state.Transactions.Add(transaction);
-            SaveUnsafe();
-            return transaction;
-        }
+            Id = Guid.NewGuid().ToString("N"),
+            Type = "Refund",
+            Amount = amount,
+            Reference = reference,
+            CardToken = token,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        db.Transactions.Add(transaction);
+        db.SaveChanges();
+        return transaction;
     }
 
     public BankPayout AddPayout(Guid driverId, decimal amount, string method, string destination)
     {
-        lock (_lock)
+        using var db = _factory.CreateDbContext();
+        var payout = new BankPayout
         {
-            var payout = new BankPayout
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                DriverId = driverId,
-                Amount = amount,
-                Method = method,
-                Destination = destination,
-                Status = "Paid",
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _state.Payouts.Add(payout);
-            SaveUnsafe();
-            return payout;
-        }
+            Id = Guid.NewGuid().ToString("N"),
+            DriverId = driverId,
+            Amount = amount,
+            Method = method,
+            Destination = destination,
+            Status = "Paid",
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        db.Payouts.Add(payout);
+        db.SaveChanges();
+        return payout;
     }
-
-    public void Save()
-    {
-        lock (_lock)
-        {
-            SaveUnsafe();
-        }
-    }
-
-    private BankState Load()
-    {
-        if (!File.Exists(_path))
-        {
-            return new BankState();
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<BankState>(File.ReadAllText(_path)) ?? new BankState();
-        }
-        catch
-        {
-            return new BankState();
-        }
-    }
-
-    private void SaveUnsafe()
-    {
-        var json = JsonSerializer.Serialize(_state, new JsonSerializerOptions { WriteIndented = true });
-        var temp = _path + ".tmp";
-        File.WriteAllText(temp, json);
-        File.Move(temp, _path, overwrite: true);
-    }
-}
-
-public sealed class BankState
-{
-    public List<BankPayment> Payments { get; set; } = new();
-    public List<BankCard> Cards { get; set; } = new();
-    public List<BankTransaction> Transactions { get; set; } = new();
-    public List<BankPayout> Payouts { get; set; } = new();
 }
 
 public sealed class BankPayment

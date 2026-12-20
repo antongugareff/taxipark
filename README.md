@@ -38,7 +38,7 @@
 - `src/TaxiPark.Infrastructure` — EF Core, Identity, миграции, сид, граница Вольска.
 - `src/TaxiPark.Distance` — Хаверсин, эквидистантная проекция, манхэттенское и евклидово расстояние, трек.
 - `src/TaxiPark.Web` — сайт, API, SignalR, фоновый диспетчер, платёжный шлюз.
-- `src/TaxiPark.Bank` — отдельный банк-имитатор (учебный платёжный шлюз).
+- `src/TaxiPark.Bank` — отдельный банк-имитатор (учебный платёжный шлюз со своей SQLite-БД).
 - `tests/TaxiPark.Tests` — модульные тесты.
 - `docs/design.md` — актуальное проектирование.
 
@@ -84,7 +84,7 @@ dotnet run --project src/TaxiPark.Web --launch-profile http
 - `Bank__ApiKey` — общий ключ API сайта и банка; по умолчанию `taxipark-bank-key`.
 - `Bank__WebhookSecret` — общий секрет вебхука; по умолчанию `taxipark-bank-webhook`.
 - `Bank__PublicBaseUrl` — публичный адрес банка для ссылки оплаты; локально `http://localhost:5099`.
-- `Bank__DataFile` — путь к файлу состояния банка; по умолчанию `src/TaxiPark.Bank/bank-state.json` (не коммитится).
+- `Bank__DataFile` — путь к отдельной SQLite-БД банка; по умолчанию `src/TaxiPark.Bank/bank-state.db` (не коммитится).
 
 ### Переменные окружения сайта
 
@@ -100,7 +100,7 @@ dotnet run --project src/TaxiPark.Web --launch-profile http
 Основной вариант — два отдельных сайта MonsterASP:
 
 1. **Сайт приложения**: Git deploy из этого репозитория, проект `TaxiPark.Web`, БД PostgreSQL 18.
-2. **Сайт банка**: тот же репозиторий, проект `TaxiPark.Bank`; отдельный сайт и отдельное хранилище состояния. Банк не использует основную БД.
+2. **Сайт банка**: тот же репозиторий, проект `TaxiPark.Bank`; отдельный сайт и отдельная SQLite-БД. Банк не использует основную PostgreSQL-БД.
 
 На сайте приложения задать `Bank__BaseUrl` на HTTPS-адрес банка. На сайте банка задать `Bank__PublicBaseUrl` на его собственный HTTPS-адрес, а `Bank__ApiKey`/`Bank__WebhookSecret` — те же значения, что и на сайте приложения. HTTPS обязателен для браузерной геолокации.
 

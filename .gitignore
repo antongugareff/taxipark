@@ -30,3 +30,6 @@ appsettings.*.local.json
 # Local verification artifacts
 .tmp/
 src/TaxiPark.Bank/bank-state.json
+src/TaxiPark.Bank/bank-state.db
+src/TaxiPark.Bank/bank-state.db-shm
+src/TaxiPark.Bank/bank-state.db-wal

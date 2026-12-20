@@ -1,11 +1,22 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using TaxiPark.Bank;
 
 var builder = WebApplication.CreateBuilder(args);
+var databasePath = builder.Configuration["Bank:DataFile"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "bank-state.db");
+builder.Services.AddDbContextFactory<BankDbContext>(options => options.UseSqlite($"Data Source={databasePath}"));
 builder.Services.AddSingleton<BankStore>();
 builder.Services.AddHttpClient();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<BankDbContext>>();
+    using var db = factory.CreateDbContext();
+    db.Database.EnsureCreated();
+}
 
 var apiKey = app.Configuration["Bank:ApiKey"] ?? "taxipark-bank-key";
 var webhookSecret = app.Configuration["Bank:WebhookSecret"] ?? "taxipark-bank-webhook";
@@ -147,12 +158,11 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
         return Results.BadRequest("Введите тестовый номер карты.");
     }
 
-    var card = store.EnsureCard(cardNumber);
-    payment.Status = "Paid";
-    payment.CardToken = card.Token;
-    payment.CardMask = card.Mask;
-    payment.PaidAtUtc = DateTimeOffset.UtcNow;
-    store.Save();
+    payment = store.PayPayment(payment.Id, cardNumber);
+    if (payment is null)
+    {
+        return Results.NotFound();
+    }
 
     if (!string.IsNullOrWhiteSpace(payment.WebhookUrl))
     {
