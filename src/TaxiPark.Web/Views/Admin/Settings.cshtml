@@ -3,45 +3,36 @@
     ViewData["Title"] = "Настройки системы";
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+<div class="app-page-head">
     <div>
         <h1 class="h3 mb-1">Настройки системы</h1>
-        <p class="text-muted mb-0">Все бизнес-параметры. Новые значения применяются к новым событиям, заказам, ожиданиям и штрафам.</p>
     </div>
     <a class="btn btn-outline-secondary" asp-action="Index">Назад</a>
 </div>
 
 <form asp-action="SaveSettings" method="post">
     <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="width: 28%">Ключ</th>
-                        <th>Описание</th>
-                        <th style="width: 30%">Значение</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var setting in Model.Settings)
-                    {
-                        <tr>
-                            <td class="small font-monospace">@setting.Key</td>
-                            <td class="small text-muted">@setting.Description</td>
-                            <td>
-                                @if (setting.Key == SettingsKeys.CityBoundaryGeoJson)
-                                {
-                                    <textarea name="values[@setting.Key]" class="form-control font-monospace" rows="5">@setting.Value</textarea>
-                                }
-                                else
-                                {
-                                    <input name="values[@setting.Key]" value="@setting.Value" class="form-control" />
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+        <div class="card-body">
+            <div class="settings-grid">
+                @foreach (var setting in Model.Settings)
+                {
+                    <div class="settings-item @(setting.Key == SettingsKeys.CityBoundaryGeoJson ? "settings-item--wide" : null)">
+                        <div class="settings-item__head">
+                            <label for="setting-@setting.Key">@(setting.Description ?? setting.Key)</label>
+                            <code>@setting.Key</code>
+                        </div>
+
+                        @if (setting.Key == SettingsKeys.CityBoundaryGeoJson)
+                        {
+                            <textarea id="setting-@setting.Key" name="values[@setting.Key]" class="form-control font-monospace" rows="6">@setting.Value</textarea>
+                        }
+                        else
+                        {
+                            <input id="setting-@setting.Key" name="values[@setting.Key]" value="@setting.Value" class="form-control" />
+                        }
+                    </div>
+                }
+            </div>
         </div>
         <div class="card-footer bg-white d-flex justify-content-end">
             <button type="submit" class="btn btn-primary">Сохранить настройки</button>
@@ -51,8 +42,7 @@
 
 <div class="card border-0 shadow-sm mt-4">
     <div class="card-body">
-        <h2 class="h5 mb-1">Аудит изменений</h2>
-        <p class="small text-muted mb-3">Последние изменения значений. Полная история хранится в таблице setting_changes.</p>
+        <h2 class="h5 mb-3">История изменений</h2>
         @if (Model.Changes.Count == 0)
         {
             <p class="text-muted mb-0">Изменений пока нет.</p>
@@ -61,7 +51,7 @@
         {
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr><th>Время</th><th>Ключ</th><th>Было</th><th>Стало</th><th>Кто</th></tr>
                     </thead>
                     <tbody>

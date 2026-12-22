@@ -25,7 +25,7 @@
                     Заказ: @(Model.OrderId is null ? "—" : "#" + Model.OrderId.Value.ToString("N").Substring(0, 8))
                     @if (Model.Order is not null)
                     {
-                        <text> · @Model.Order.PickupAddress → @Model.Order.DropoffAddress · @Model.Order.Status.ToRussian()</text>
+                        <text> · @Model.Order.PickupAddress.ToShortAddress() → @Model.Order.DropoffAddress.ToShortAddress() · @Model.Order.Status.ToRussian()</text>
                     }
                 </div>
             </div>

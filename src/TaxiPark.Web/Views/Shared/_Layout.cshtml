@@ -9,18 +9,24 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/customer-app.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/TaxiPark.Web.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/app-ui.css" asp-append-version="true" />
 </head>
-<body class="d-flex flex-column min-vh-100">
-    <header>
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+<body class="app-shell d-flex flex-column min-vh-100">
+    <a class="visually-hidden-focusable" href="#main-content">Перейти к содержимому</a>
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg navbar-dark app-navbar">
             <div class="container">
-                <a class="navbar-brand fw-semibold" asp-area="" asp-controller="Home" asp-action="Index">Таксопарк</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
-                        aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Открыть меню">
+                <a class="app-brand" asp-area="" asp-controller="Home" asp-action="Index">
+                    <span class="app-brand__mark">Т</span>
+                    <span>Таксопарк</span>
+                </a>
+                <button class="navbar-toggler app-navbar__toggler" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#app-main-nav" aria-controls="app-main-nav" aria-expanded="false"
+                        aria-label="Открыть меню">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse">
-                    <ul class="navbar-nav me-auto">
+                <div class="collapse navbar-collapse" id="app-main-nav">
+                    <ul class="navbar-nav me-auto app-nav">
                         <li class="nav-item">
                             <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Главная</a>
                         </li>
@@ -45,18 +51,18 @@
                         }
                     </ul>
 
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="app-account">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
-                            <span class="navbar-text small text-white-50">@User.Identity.Name</span>
+                            <span class="app-account__name">@User.Identity.Name</span>
                             <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                <button type="submit" class="btn btn-outline-light btn-sm">Выйти</button>
+                                <button type="submit" class="btn btn-sm app-logout">Выйти</button>
                             </form>
                         }
                         else
                         {
-                            <a class="btn btn-outline-light btn-sm" asp-area="" asp-controller="Account" asp-action="Login">Войти</a>
-                            <a class="btn btn-warning btn-sm" asp-area="" asp-controller="Account" asp-action="Register">Регистрация</a>
+                            <a class="btn btn-sm app-login" asp-area="" asp-controller="Account" asp-action="Login">Войти</a>
+                            <a class="btn btn-sm app-register" asp-area="" asp-controller="Account" asp-action="Register">Регистрация</a>
                         }
                     </div>
                 </div>
@@ -64,29 +70,29 @@
         </nav>
     </header>
 
-    <div class="container flex-grow-1">
-        <main role="main" class="pb-3">
+    <main id="main-content" role="main" class="app-main flex-grow-1">
+        <div class="container">
             @if (TempData["Success"] is string success)
             {
-                <div class="alert alert-success alert-dismissible fade show mt-3" role="alert">
+                <div class="alert alert-success app-alert alert-dismissible fade show" role="alert">
                     @success
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             }
             @if (TempData["Error"] is string error)
             {
-                <div class="alert alert-danger alert-dismissible fade show mt-3" role="alert">
+                <div class="alert alert-danger app-alert alert-dismissible fade show" role="alert">
                     @error
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             }
             @RenderBody()
-        </main>
-    </div>
+        </div>
+    </main>
 
-    <footer class="border-top footer text-muted py-3 mt-auto">
-        <div class="container small">
-            &copy; 2026 Таксопарк · учебный проект · Вольск
+    <footer class="app-footer">
+        <div class="container">
+            &copy; 2026 Таксопарк · Вольск
         </div>
     </footer>
 

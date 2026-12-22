@@ -8,7 +8,7 @@
     }
 
     const defaultCenter = [52.0456, 47.3794];
-    const map = L.map(mapElement, { zoomControl: false }).setView(defaultCenter, 14);
+    const map = L.map(mapElement, { zoomControl: false, zoomSnap: 0.1 }).setView(defaultCenter, 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
@@ -113,18 +113,32 @@
             routeLine = L.polyline(points, { color: '#0d6efd', weight: 5, opacity: 0.72 }).addTo(map);
             fitRoute(points);
         } else if (points.length === 1) {
-            map.setView(points[0], Math.max(map.getZoom(), 15), { animate: true });
+            map.setView(points[0], 16, { animate: true });
         }
     }
 
     const sheetElement = document.getElementById('order-sheet');
+
     function fitRoute(points) {
-        const sheetHeight = sheetElement ? sheetElement.getBoundingClientRect().height : 0;
-        const bottomPadding = Math.min(sheetHeight + 18, Math.round(window.innerHeight * 0.62));
+        if (!sheetElement || points.length === 0) {
+            return;
+        }
+
+        const size = map.getSize();
+        const topbar = document.querySelector('.map-topbar');
+        const topInset = Math.max(60, (topbar ? topbar.getBoundingClientRect().bottom : 0) + 12);
+        const sheetHeight = sheetElement.getBoundingClientRect().height;
+        const visibleHeight = Math.max(80, size.y - topInset - sheetHeight - 10);
+        const targetHeight = visibleHeight * 0.7;
+        const targetWidth = size.x * 0.7;
+        const topPadding = topInset + (visibleHeight - targetHeight) / 2;
+        const bottomPadding = size.y - targetHeight - topPadding;
+        const sidePadding = (size.x - targetWidth) / 2;
+
         map.fitBounds(L.latLngBounds(points), {
             animate: true,
-            paddingTopLeft: [24, 70],
-            paddingBottomRight: [24, bottomPadding]
+            paddingTopLeft: [sidePadding, topPadding],
+            paddingBottomRight: [sidePadding, bottomPadding]
         });
     }
 

@@ -13,61 +13,39 @@
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
         <h2 class="h5 mb-3">Водители</h2>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Водитель</th>
-                        <th>Автомобиль</th>
-                        <th>Линия</th>
-                        <th>Симуляция</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var driver in Model.Drivers)
-                    {
-                        var simulationActive = Model.ActiveSimulationDriverIds.Contains(driver.DriverId);
-                        <tr>
-                            <td>@driver.FullName</td>
-                            <td>@driver.CarModel <span class="small text-muted">@driver.PlateNumber</span></td>
-                            <td>
-                                <span class="badge @(driver.IsOnline ? "bg-success" : "bg-secondary")">
-                                    @(driver.IsOnline ? "на линии" : "не на линии")
-                                </span>
-                            </td>
-                            <td>
-                                @if (simulationActive)
-                                {
-                                    <span class="badge bg-info text-dark">идёт</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">нет</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <div class="d-flex flex-wrap gap-1 justify-content-end">
-                                    <form asp-action="SetOnline" method="post">
-                                        <input type="hidden" name="userId" value="@driver.UserId" />
-                                        <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
-                                        <button type="submit" class="btn btn-sm @(driver.IsOnline ? "btn-outline-danger" : "btn-outline-success")">
-                                            @(driver.IsOnline ? "Снять с линии" : "На линию")
-                                        </button>
-                                    </form>
-                                    @if (simulationActive)
-                                    {
-                                        <form asp-action="StopSimulation" method="post">
-                                            <input type="hidden" name="driverId" value="@driver.DriverId" />
-                                            <button type="submit" class="btn btn-sm btn-outline-warning">Остановить</button>
-                                        </form>
-                                    }
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+        <div class="app-list">
+            @foreach (var driver in Model.Drivers)
+            {
+                var simulationActive = Model.ActiveSimulationDriverIds.Contains(driver.DriverId);
+                <article class="app-list__item">
+                    <div class="app-list__top">
+                        <div class="fw-semibold">@driver.FullName</div>
+                        <span class="badge @(driver.IsOnline ? "bg-success" : "bg-secondary")">
+                            @(driver.IsOnline ? "на линии" : "не на линии")
+                        </span>
+                    </div>
+                    <div class="app-list__meta">
+                        <span>@driver.CarModel @driver.PlateNumber</span>
+                        <span>Симуляция: @(simulationActive ? "идёт" : "нет")</span>
+                    </div>
+                    <div class="app-list__actions">
+                        <form asp-action="SetOnline" method="post">
+                            <input type="hidden" name="userId" value="@driver.UserId" />
+                            <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
+                            <button type="submit" class="btn btn-sm @(driver.IsOnline ? "btn-outline-danger" : "btn-outline-success")">
+                                @(driver.IsOnline ? "Снять с линии" : "На линию")
+                            </button>
+                        </form>
+                        @if (simulationActive)
+                        {
+                            <form asp-action="StopSimulation" method="post">
+                                <input type="hidden" name="driverId" value="@driver.DriverId" />
+                                <button type="submit" class="btn btn-sm btn-outline-warning">Остановить</button>
+                            </form>
+                        }
+                    </div>
+                </article>
+            }
         </div>
     </div>
 </div>
@@ -77,11 +55,6 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5 mb-3">Симуляция движения</h2>
-                <p class="text-muted small">
-                    Водитель должен быть на линии. Симулятор пишет позиции от его имени: они попадают в БД,
-                    на карту персонала и в карточку заказа так же, как реальная геолокация.
-                </p>
-
                 <form asp-action="StartSimulation" method="post">
                     <div class="row g-3">
                         <div class="col-md-12">

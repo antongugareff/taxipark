@@ -34,8 +34,8 @@
                 </div>
 
                 <div class="history-card__route">
-                    <div><span class="text-success">●</span> @order.PickupAddress</div>
-                    <div><span class="text-danger">●</span> @order.DropoffAddress</div>
+                    <div><span class="text-success">●</span> @order.PickupAddress.ToShortAddress()</div>
+                    <div><span class="text-danger">●</span> @order.DropoffAddress.ToShortAddress()</div>
                 </div>
 
                 <div class="history-card__fact">

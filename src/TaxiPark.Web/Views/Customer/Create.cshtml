@@ -13,7 +13,7 @@
         <a class="map-chip" asp-action="Index" aria-label="Назад">← Назад</a>
     </div>
 
-    <section class="map-sheet order-sheet" id="order-sheet" aria-label="Создание заказа">
+    <section class="map-sheet map-sheet--create order-sheet" id="order-sheet" aria-label="Создание заказа">
         <div class="sheet-handle"></div>
         <form id="order-form" asp-action="Create" method="post" novalidate>
             @Html.AntiForgeryToken()
@@ -21,13 +21,6 @@
             <input type="hidden" asp-for="PickupLongitude" id="PickupLongitude" />
             <input type="hidden" asp-for="DropoffLatitude" id="DropoffLatitude" />
             <input type="hidden" asp-for="DropoffLongitude" id="DropoffLongitude" />
-
-            <div class="sheet-header">
-                <div>
-                    <h1 class="sheet-title">Новый заказ</h1>
-                    <div class="sheet-subtitle">Укажите маршрут, тариф и при необходимости надбавку</div>
-                </div>
-            </div>
 
             <div class="order-sheet__scroll">
                 <div id="order-form-error" class="map-form-error d-none" role="alert"></div>

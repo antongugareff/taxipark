@@ -59,15 +59,16 @@ public sealed class GeocodingService
                 continue;
             }
 
-            var displayName = item.TryGetProperty("display_name", out var name)
-                ? name.GetString() ?? string.Empty
-                : string.Empty;
-            if (string.IsNullOrWhiteSpace(displayName))
+            var address = BuildShortAddress(item);
+            if (string.IsNullOrWhiteSpace(address))
             {
                 continue;
             }
 
-            suggestions.Add(new GeocodeSuggestion(displayName, latitude, longitude));
+            if (suggestions.All(item => !string.Equals(item.DisplayName, address, StringComparison.OrdinalIgnoreCase)))
+            {
+                suggestions.Add(new GeocodeSuggestion(address, latitude, longitude));
+            }
         }
 
         _cache.Set(cacheKey, suggestions, TimeSpan.FromMinutes(5));
@@ -93,18 +94,56 @@ public sealed class GeocodingService
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        if (!document.RootElement.TryGetProperty("display_name", out var name))
-        {
-            return null;
-        }
-
-        var address = name.GetString();
+        var address = BuildShortAddress(document.RootElement);
         if (!string.IsNullOrWhiteSpace(address))
         {
             _cache.Set(cacheKey, address, TimeSpan.FromMinutes(30));
         }
 
-        return address;
+        return string.IsNullOrWhiteSpace(address) ? null : address;
+    }
+
+    private static string? BuildShortAddress(JsonElement item)
+    {
+        if (!item.TryGetProperty("address", out var source) || source.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var city = FirstNonEmpty(source, "city", "town", "village", "municipality");
+        var street = FirstNonEmpty(source, "road", "pedestrian", "footway", "path");
+        var house = FirstNonEmpty(source, "house_number");
+
+        if (string.IsNullOrWhiteSpace(city))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(street))
+        {
+            return city;
+        }
+
+        return string.IsNullOrWhiteSpace(house)
+            ? $"{city}, {street}"
+            : $"{city}, {street}, {house}";
+    }
+
+    private static string? FirstNonEmpty(JsonElement source, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (source.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                var text = value.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    return text.Trim();
+                }
+            }
+        }
+
+        return null;
     }
 
     private static bool TryReadCoordinates(JsonElement item, out double latitude, out double longitude)

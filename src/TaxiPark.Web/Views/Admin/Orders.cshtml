@@ -3,42 +3,44 @@
     ViewData["Title"] = "Все заказы";
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+<div class="app-page-head">
     <div>
         <h1 class="h3 mb-1">Все заказы</h1>
-        <p class="text-muted mb-0">Только просмотр: администратор не отменяет и не назначает заказы вручную.</p>
     </div>
     <a class="btn btn-outline-secondary" asp-action="Index">Назад</a>
 </div>
 
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Номер</th>
-                    <th>Создан</th>
-                    <th>Клиент</th>
-                    <th>Маршрут</th>
-                    <th>Статус</th>
-                    <th>Водитель</th>
-                    <th class="text-end">Стоимость</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var order in Model)
-                {
-                    <tr>
-                        <td class="text-nowrap">#@order.Id.ToString("N").Substring(0, 8)</td>
-                        <td class="text-nowrap small">@order.CreatedAtUtc.ToVolskTime()</td>
-                        <td>@order.CustomerName<div class="small text-muted">@order.CustomerPhone</div></td>
-                        <td>@order.PickupAddress<div class="small text-muted">→ @order.DropoffAddress</div></td>
-                        <td><span class="badge @order.Status.ToBadgeClass()">@order.Status.ToRussian()</span></td>
-                        <td>@(order.AssignedDriver?.Car?.Model ?? "—")<div class="small text-muted">@order.AssignedDriver?.Car?.PlateNumber</div></td>
-                        <td class="text-end">@((order.FinalPrice ?? order.TotalPrice).ToString("0.00")) ₽</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+@if (Model.Count == 0)
+{
+    <div class="empty-state">
+        <div class="h5 mb-1">Заказов нет</div>
+        <p class="text-muted mb-0">Новые заказы появятся здесь.</p>
     </div>
-</div>
+}
+else
+{
+    <div class="app-list">
+        @foreach (var order in Model)
+        {
+            <article class="app-list__item">
+                <div class="app-list__top">
+                    <div class="fw-semibold">Заказ #@order.Id.ToString("N").Substring(0, 8)</div>
+                    <span class="badge @order.Status.ToBadgeClass()">@order.Status.ToRussian()</span>
+                </div>
+                <div class="app-list__meta">
+                    <span>@order.CreatedAtUtc.ToVolskTime()</span>
+                    <span>@order.CustomerName</span>
+                    <span>@order.CustomerPhone</span>
+                </div>
+                <div class="app-list__route">
+                    <div>@order.PickupAddress.ToShortAddress()</div>
+                    <div>→ @order.DropoffAddress.ToShortAddress()</div>
+                </div>
+                <div class="app-list__meta">
+                    <span>@(order.AssignedDriver?.Car?.Model ?? "—") @order.AssignedDriver?.Car?.PlateNumber</span>
+                    <span>@((order.FinalPrice ?? order.TotalPrice).ToString("0.00")) ₽</span>
+                </div>
+            </article>
+        }
+    </div>
+}
