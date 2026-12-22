@@ -176,6 +176,12 @@ public sealed class DispatchService
         offer.Order.LastOfferResolvedAtUtc = now;
         await _db.SaveChangesAsync();
         await SendOfferChangedAsync(offer.DriverId, offer.Id, offer.OrderId, OfferStatus.Declined);
+        await _hub.Clients.Group(TrackingHub.OrderGroup(offer.OrderId)).SendAsync("OrderStatusEvent", new
+        {
+            orderId = offer.OrderId,
+            message = "Водитель отказался",
+            durationMs = 1000
+        });
     }
 
     public async Task RunCycleAsync()
@@ -210,6 +216,12 @@ public sealed class DispatchService
             foreach (var offer in offers)
             {
                 await SendOfferChangedAsync(offer.DriverId, offer.Id, offer.OrderId, OfferStatus.Expired);
+                await _hub.Clients.Group(TrackingHub.OrderGroup(offer.OrderId)).SendAsync("OrderStatusEvent", new
+                {
+                    orderId = offer.OrderId,
+                    message = "Водитель не ответил",
+                    durationMs = 1000
+                });
             }
         }
     }
@@ -386,6 +398,7 @@ public sealed class DispatchService
         _db.DriverOffers.Add(offer);
         await _db.SaveChangesAsync();
         await SendOfferChangedAsync(best.DriverId, offer.Id, order.Id, OfferStatus.Pending);
+        await NotifyOrderAsync(order);
     }
 
     private async Task SendOfferChangedAsync(Guid driverId, Guid offerId, Guid orderId, OfferStatus status)

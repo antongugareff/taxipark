@@ -1,0 +1,100 @@
+@model CustomerHistoryViewModel
+@{
+    ViewData["Title"] = "История заказов";
+}
+
+<div class="history-page">
+    <div class="history-head">
+        <div>
+            <h1 class="h3 mb-1">История заказов</h1>
+            <p class="text-muted mb-0">Завершённые и отменённые поездки</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" asp-action="Index">На главную</a>
+            <a class="btn btn-success" asp-action="Create">Создать заказ</a>
+        </div>
+    </div>
+
+    @if (Model.Orders.Count == 0)
+    {
+        <div class="alert alert-light border">Заказов пока нет.</div>
+    }
+    else
+    {
+        @foreach (var card in Model.Orders)
+        {
+            var order = card.Order;
+            <article class="history-card">
+                <div class="history-card__top">
+                    <div>
+                        <div class="fw-semibold">Заказ от @order.CreatedAtUtc.ToVolskTime()</div>
+                        <div class="small text-muted">@card.StatusText</div>
+                    </div>
+                    <span class="badge @order.Status.ToBadgeClass() fs-6">@order.Status.ToRussian()</span>
+                </div>
+
+                <div class="history-card__route">
+                    <div><span class="text-success">●</span> @order.PickupAddress</div>
+                    <div><span class="text-danger">●</span> @order.DropoffAddress</div>
+                </div>
+
+                <div class="history-card__fact">
+                    <span>@order.TotalPrice.ToString("0.00") ₽</span>
+                    <span>@order.EstimatedDistanceMeters.FormatMeters()</span>
+                    <span>@order.EstimatedDurationMinutes мин</span>
+                    @if (card.Order.AssignedDriver is not null)
+                    {
+                        <span>@card.DriverCarModel @card.DriverPlate</span>
+                        <span class="driver-rating">
+                            <span class="driver-rating__star">★</span>
+                            @(card.DriverRating?.ToString("0.0") ?? "—")
+                        </span>
+                    }
+                </div>
+
+                @if (card.Order.AssignedDriver is not null)
+                {
+                    <div class="small text-muted mt-1">Водитель: @(card.DriverName ?? "Водитель")</div>
+                }
+
+                <div class="history-card__actions">
+                    <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@order.Id">Подробнее о заказе</a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-controller="Ticket" asp-action="Create" asp-route-orderId="@order.Id">Обратиться в поддержку</a>
+                </div>
+
+                @if (card.IsCompleted && card.IsRated)
+                {
+                    <div class="rating-panel">
+                        <div class="rating-panel__title">Оценить поездку</div>
+                        <div class="rating-readonly" aria-label="Оценка @order.CustomerRating из 5">
+                            @for (var star = 1; star <= 5; star++)
+                            {
+                                <span>@(star <= order.CustomerRating ? "★" : "☆")</span>
+                            }
+                        </div>
+                        <div class="rating-thanks">Спасибо за оценку!</div>
+                    </div>
+                }
+                else if (card.IsCompleted && card.CanRate)
+                {
+                    <div class="rating-panel">
+                        <div class="rating-panel__title">Оценить поездку</div>
+                        <form class="rating-form" asp-action="Rate" method="post" data-rating-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@order.Id" />
+                            <input type="hidden" name="returnUrl" value="@Url.Action("History", "Customer")" />
+                            <input type="hidden" name="rating" value="" data-rating-input />
+                            <div class="rating-stars" role="radiogroup" aria-label="Оценка поездки">
+                                @for (var star = 1; star <= 5; star++)
+                                {
+                                    <button type="button" class="rating-star" data-value="@star" aria-label="@star из 5">★</button>
+                                }
+                            </div>
+                            <button type="submit" class="btn btn-success btn-sm" disabled>Оценить</button>
+                        </form>
+                    </div>
+                }
+            </article>
+        }
+    }
+</div>

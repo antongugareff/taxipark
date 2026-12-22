@@ -65,6 +65,23 @@ public sealed class OrderService
             .OrderByDescending(order => order.CreatedAtUtc)
             .FirstOrDefaultAsync();
 
+    public Task<Order?> GetLastTerminalOrderAsync(Guid customerUserId, DateTimeOffset now)
+    {
+        var threshold = now.AddMinutes(-30);
+        return _db.Orders
+            .Include(order => order.Tariff)
+            .Include(order => order.AssignedDriver!)
+            .ThenInclude(driver => driver.Car)
+            .Include(order => order.Trip)
+            .Where(order => order.CustomerUserId == customerUserId &&
+                ((order.Status == OrderStatus.Completed &&
+                  order.CompletedAtUtc != null && order.CompletedAtUtc >= threshold) ||
+                 (order.Status == OrderStatus.Cancelled &&
+                  order.CancelledAtUtc != null && order.CancelledAtUtc >= threshold)))
+            .OrderByDescending(order => order.CompletedAtUtc ?? order.CancelledAtUtc)
+            .FirstOrDefaultAsync();
+    }
+
     public Task<List<Order>> GetRecentOrdersAsync(int take = 50)
         => _db.Orders
             .Include(order => order.Tariff)
@@ -189,6 +206,7 @@ public sealed class OrderService
             TariffPerKmRate = tariff.PerKmRate,
             Status = OrderStatus.AwaitingPayment,
             EstimatedDistanceMeters = estimatedDistanceMeters,
+            EstimatedDurationMinutes = FinancialRules.CalculateEtaMinutes(estimatedDistanceMeters, policy.AverageSpeedKmh),
             BasePrice = basePrice,
             BoostAmount = boost,
             TotalPrice = basePrice + boost,
@@ -268,6 +286,41 @@ public sealed class OrderService
         }
 
         return await _payments.CreateCheckoutAsync(order, PaymentPurpose.Boost, increment, returnUrl, webhookUrl);
+    }
+
+    public async Task RateAsync(Guid orderId, Guid customerUserId, int rating)
+    {
+        if (rating is < 1 or > 5)
+        {
+            throw new InvalidOperationException("Оценка должна быть от 1 до 5.");
+        }
+
+        var order = await _db.Orders.FirstOrDefaultAsync(item => item.Id == orderId)
+            ?? throw new InvalidOperationException("Заказ не найден.");
+
+        if (order.CustomerUserId != customerUserId)
+        {
+            throw new UnauthorizedAccessException("Этот заказ не относится к вам.");
+        }
+
+        if (order.Status != OrderStatus.Completed || order.CompletedAtUtc is null)
+        {
+            throw new InvalidOperationException("Оценить можно только завершённую поездку.");
+        }
+
+        if (order.CustomerRating is not null)
+        {
+            throw new InvalidOperationException("Оценка уже поставлена.");
+        }
+
+        if (DateTimeOffset.UtcNow > order.CompletedAtUtc.Value.AddHours(12))
+        {
+            throw new InvalidOperationException("Срок оценки истёк.");
+        }
+
+        order.CustomerRating = rating;
+        order.RatedAtUtc = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync();
     }
 
     public async Task SaveAsync()
@@ -669,25 +722,13 @@ public sealed class OrderService
         var finePolicy = await _settings.GetFinePolicyAsync();
         var now = DateTimeOffset.UtcNow;
         var afterStart = order.Status == OrderStatus.InProgress;
+        var beforeArrival = order.Status is OrderStatus.Accepted or OrderStatus.DriverEnRoute;
         var fine = afterStart ? finePolicy.Abort : finePolicy.LateCancel;
-
-        if (afterStart && order.Trip is not null)
-        {
-            var tripDistance = await GetTripDistanceAsync(order.Trip);
-            order.Trip.CompletedAtUtc = now;
-            order.Trip.DistanceMeters = (int)Math.Round(tripDistance, MidpointRounding.AwayFromZero);
-            order.FinalDistanceMeters = order.Trip.DistanceMeters;
-        }
 
         var acceptedOffer = await _db.DriverOffers
             .Where(offer => offer.OrderId == order.Id && offer.DriverId == driver.Id && offer.Status == OfferStatus.Accepted)
             .OrderByDescending(offer => offer.OfferedAtUtc)
             .FirstOrDefaultAsync();
-        if (acceptedOffer is not null)
-        {
-            acceptedOffer.Status = OfferStatus.DriverCancelled;
-            acceptedOffer.RespondedAtUtc = now;
-        }
 
         if (fine > 0m)
         {
@@ -697,13 +738,64 @@ public sealed class OrderService
                 afterStart ? ChargeType.DriverAbortFine : ChargeType.DriverLateCancelFine,
                 fine,
                 now.AddHours(finePolicy.FreezeHours),
-                afterStart ? "Срыв поездки после начала водителем" : "Отмена принятого заказа водителем");
+                afterStart
+                    ? "Срыв поездки после начала водителем"
+                    : beforeArrival
+                        ? "Отмена принятого заказа водителем до прибытия"
+                        : "Отмена принятого заказа водителем");
+        }
+
+        if (acceptedOffer is not null)
+        {
+            acceptedOffer.Status = OfferStatus.DriverCancelled;
+            acceptedOffer.RespondedAtUtc = now;
+        }
+
+        var driverName = await _db.Users
+            .Where(user => user.Id == driver.UserId)
+            .Select(user => user.FullName)
+            .FirstOrDefaultAsync() ?? "Водитель";
+
+        if (beforeArrival)
+        {
+            // The order is not cancelled: it goes back to the search pool.
+            // The cancelled offer is moved to the new round so that this driver
+            // does not receive the same order again in the new round.
+            var newRound = order.OfferRound + 1;
+            order.OfferRound = newRound;
+            if (acceptedOffer is not null)
+            {
+                acceptedOffer.OfferRound = newRound;
+            }
+
+            order.AssignedDriverId = null;
+            order.AcceptedAtUtc = null;
+            order.AcceptedLatitude = null;
+            order.AcceptedLongitude = null;
+            order.DriverEnRouteAtUtc = null;
+            order.Status = OrderStatus.Searching;
+            order.SearchStartedAtUtc = now;
+            order.SearchDeadlineAtUtc = now.AddMinutes(order.AutoCancelMinutes);
+            order.WaitForDriverUntilUtc = null;
+            order.LastOfferResolvedAtUtc = null;
+            AddStatusHistory(order, OrderStatus.Searching, driverUserId, "Водитель отменил до прибытия, заказ возвращён в поиск");
+            await _db.SaveChangesAsync();
+            await NotifyOrderAsync(order, statusEvent: $"{driverName} передумал ехать к Вам", statusEventDurationMs: 2000);
+            return;
+        }
+
+        if (afterStart && order.Trip is not null)
+        {
+            var tripDistance = await GetTripDistanceAsync(order.Trip);
+            order.Trip.CompletedAtUtc = now;
+            order.Trip.DistanceMeters = (int)Math.Round(tripDistance, MidpointRounding.AwayFromZero);
+            order.FinalDistanceMeters = order.Trip.DistanceMeters;
         }
 
         order.FinalPrice = 0m;
         order.CancelledAtUtc = now;
         order.CancelledByUserId = driverUserId;
-        order.CancellationReason = afterStart ? "Поездка прервана водителем" : "Отменено водителем после принятия";
+        order.CancellationReason = afterStart ? "Поездка прервана водителем" : "Отменено водителем после прибытия";
         order.Status = OrderStatus.Cancelled;
 
         if (order.TotalPrice > 0m)
@@ -954,7 +1046,10 @@ public sealed class OrderService
         return points.Count < 2 ? 0d : _distanceCalculator.CalculateTrack(points);
     }
 
-    private async Task NotifyOrderAsync(Order order)
+    private async Task NotifyOrderAsync(
+        Order order,
+        string? statusEvent = null,
+        int? statusEventDurationMs = null)
     {
         var payload = new
         {
@@ -962,7 +1057,9 @@ public sealed class OrderService
             status = order.Status.ToString(),
             assignedDriverId = order.AssignedDriverId,
             boostAmount = order.BoostAmount,
-            totalPrice = order.TotalPrice
+            totalPrice = order.TotalPrice,
+            statusEvent,
+            statusEventDurationMs
         };
 
         await _hub.Clients.Group(TrackingHub.OrderGroup(order.Id)).SendAsync("OrderChanged", payload);

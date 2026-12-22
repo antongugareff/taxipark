@@ -1,134 +1,139 @@
 @model CreateOrderViewModel
+@using System.Globalization
 @{
-    ViewData["Title"] = "Новый заказ";
+    Layout = "_MapLayout";
+    ViewData["Title"] = "Создать заказ";
+    var initialBoost = Model.BoostAmount.ToString(CultureInfo.InvariantCulture);
 }
 
-<div class="d-flex justify-content-between align-items-center my-4">
-    <div>
-        <h1 class="h3 mb-1">Новый заказ</h1>
-        <p class="text-muted mb-0">Укажите точки посадки и высадки, затем выберите тариф.</p>
-    </div>
-    <a class="btn btn-outline-secondary" asp-action="Index">К списку</a>
-</div>
+<div class="map-screen">
+    <div id="order-map" class="map-screen__map"></div>
 
-@if (Model.NoDriversWarning)
-{
-    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="noDriversTitle" style="background: rgba(0,0,0,.45)">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header">
-                    <h2 class="modal-title h5" id="noDriversTitle">Сейчас в Вольске нет водителей на линии</h2>
-                </div>
-                <div class="modal-body">
-                    <p>Можно создать заказ и ждать появления водителя. Заказ будет оплачен сразу, а при отсутствии водителя автоматически отменится через 15 минут с полным возвратом.</p>
-                </div>
-                <div class="modal-footer">
-                    <a class="btn btn-outline-secondary" asp-action="Index">Отменить создание</a>
-                    <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-primary">Создать заказ и ждать</button>
+    <div class="map-topbar">
+        <a class="map-chip" asp-action="Index" aria-label="Назад">← Назад</a>
+    </div>
+
+    <section class="map-sheet order-sheet" id="order-sheet" aria-label="Создание заказа">
+        <div class="sheet-handle"></div>
+        <form id="order-form" asp-action="Create" method="post" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="PickupLatitude" id="PickupLatitude" />
+            <input type="hidden" asp-for="PickupLongitude" id="PickupLongitude" />
+            <input type="hidden" asp-for="DropoffLatitude" id="DropoffLatitude" />
+            <input type="hidden" asp-for="DropoffLongitude" id="DropoffLongitude" />
+
+            <div class="sheet-header">
+                <div>
+                    <h1 class="sheet-title">Новый заказ</h1>
+                    <div class="sheet-subtitle">Укажите маршрут, тариф и при необходимости надбавку</div>
                 </div>
             </div>
-        </div>
-    </div>
-}
 
-<div class="row g-4">
-    <div class="col-lg-7">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-4">
-                <form id="order-form" asp-action="Create" method="post">
-                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+            <div class="order-sheet__scroll">
+                <div id="order-form-error" class="map-form-error d-none" role="alert"></div>
+                <div asp-validation-summary="ModelOnly" class="map-form-error"></div>
 
-                    <div class="mb-3">
-                        <label asp-for="TariffId" class="form-label"></label>
-                        <select asp-for="TariffId" class="form-select">
-                            @foreach (var tariff in Model.Tariffs)
-                            {
-                                <option value="@tariff.Id" selected="@(tariff.Id == Model.TariffId)">
-                                    @tariff.Name — @tariff.BaseFee.ToString("0") ₽ + @tariff.PerKmRate.ToString("0") ₽/км
-                                </option>
-                            }
-                        </select>
-                        <span asp-validation-for="TariffId" class="text-danger small"></span>
-                    </div>
+                <div class="address-field is-target" data-address-field="pickup">
+                    <label class="map-form-label" for="PickupAddress">
+                        <span class="address-field__marker address-field__marker--pickup"></span>Подача
+                    </label>
+                    <input asp-for="PickupAddress" id="PickupAddress" class="map-input" autocomplete="off"
+                           placeholder="Откуда" aria-autocomplete="list" aria-controls="pickup-suggestions" />
+                    <div id="pickup-suggestions" class="address-suggestions" role="listbox"></div>
+                </div>
 
-                    <partial name="_MapPicker" />
+                <div class="address-field" data-address-field="dropoff">
+                    <label class="map-form-label" for="DropoffAddress">
+                        <span class="address-field__marker address-field__marker--dropoff"></span>Назначение
+                    </label>
+                    <input asp-for="DropoffAddress" id="DropoffAddress" class="map-input" autocomplete="off"
+                           placeholder="Куда" aria-autocomplete="list" aria-controls="dropoff-suggestions" />
+                    <div id="dropoff-suggestions" class="address-suggestions" role="listbox"></div>
+                </div>
 
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label asp-for="PickupLatitude" class="form-label"></label>
-                            <input asp-for="PickupLatitude" class="form-control" step="0.000001" />
-                            <span asp-validation-for="PickupLatitude" class="text-danger small"></span>
-                        </div>
-                        <div class="col-md-6">
-                            <label asp-for="PickupLongitude" class="form-label"></label>
-                            <input asp-for="PickupLongitude" class="form-control" step="0.000001" />
-                            <span asp-validation-for="PickupLongitude" class="text-danger small"></span>
-                        </div>
-                        <div class="col-12">
-                            <label asp-for="PickupAddress" class="form-label"></label>
-                            <input asp-for="PickupAddress" class="form-control" />
-                            <span asp-validation-for="PickupAddress" class="text-danger small"></span>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label asp-for="DropoffLatitude" class="form-label"></label>
-                            <input asp-for="DropoffLatitude" class="form-control" step="0.000001" />
-                            <span asp-validation-for="DropoffLatitude" class="text-danger small"></span>
-                        </div>
-                        <div class="col-md-6">
-                            <label asp-for="DropoffLongitude" class="form-label"></label>
-                            <input asp-for="DropoffLongitude" class="form-control" step="0.000001" />
-                            <span asp-validation-for="DropoffLongitude" class="text-danger small"></span>
-                        </div>
-                        <div class="col-12">
-                            <label asp-for="DropoffAddress" class="form-label"></label>
-                            <input asp-for="DropoffAddress" class="form-control" />
-                            <span asp-validation-for="DropoffAddress" class="text-danger small"></span>
-                        </div>
-                    </div>
-
-                    <div class="mb-3 mt-3">
-                        <label asp-for="Comment" class="form-label"></label>
-                        <textarea asp-for="Comment" class="form-control" rows="2" maxlength="200" placeholder="Например: подъезд со двора, домофон 123"></textarea>
-                        <span asp-validation-for="Comment" class="text-danger small"></span>
-                        <div class="form-text">Необязательно. Комментарий увидит водитель после принятия заказа.</div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label asp-for="BoostAmount" class="form-label"></label>
-                        <input asp-for="BoostAmount" class="form-control" step="50" min="0" />
-                        <span asp-validation-for="BoostAmount" class="text-danger small"></span>
-                        <div class="form-text">Кратно 50 ₽, не более 100% базовой стоимости. Надбавка делится 90/10.</div>
-                    </div>
-
-                    @if (!Model.NoDriversWarning)
+                <label class="map-form-label">Тариф</label>
+                <div id="tariff-strip" class="tariff-strip" role="radiogroup" aria-label="Тариф">
+                    @foreach (var tariff in Model.Tariffs)
                     {
-                        <button type="submit" name="WaitForDrivers" value="false" class="btn btn-primary mt-2">Создать заказ</button>
+                        <label class="tariff-card">
+                            <input class="tariff-card__input" type="radio" name="TariffId" value="@tariff.Id"
+                                   checked="@(tariff.Id == Model.TariffId)" />
+                            <span class="tariff-card__body">
+                                <span class="tariff-card__name">@tariff.Name</span>
+                                <span class="tariff-card__price" data-tariff-price="@tariff.Id">???</span>
+                            </span>
+                        </label>
                     }
-                </form>
-            </div>
-        </div>
-    </div>
+                </div>
 
-    <div class="col-lg-5">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body">
-                <h2 class="h5">Как это работает</h2>
-                <ol class="text-muted small mb-0">
-                    <li>Вы выбираете точки на карте и тариф.</li>
-                    <li>Система считает стоимость по Хаверсину; цена фиксируется.</li>
-                    <li>Вы оплачиваете заказ картой, деньги резервируются.</li>
-                    <li>Ближайший свободный водитель получает предложение на 30 секунд.</li>
-                    <li>Если водитель отказался — предложение уходит следующему.</li>
-                    <li>Комментарий и телефон водитель видит только после принятия.</li>
-                    <li>Если никто не принял, можно увеличить надбавку или отменить заказ.</li>
-                </ol>
+                <details class="extra-block" id="extra-block" @(Model.BoostAmount > 0 || !string.IsNullOrWhiteSpace(Model.Comment) ? "open" : null)>
+                    <summary>Дополнительно</summary>
+                    <div class="extra-block__body">
+                        <div>
+                            <label class="map-form-label" for="BoostAmount">Надбавка за срочность</label>
+                            <select id="BoostAmount" name="BoostAmount" class="form-select" data-initial-boost="@initialBoost">
+                                <option value="0" selected="@(Model.BoostAmount == 0)">Без надбавки</option>
+                                @if (Model.BoostAmount > 0)
+                                {
+                                    <option value="@initialBoost" selected>@Model.BoostAmount.ToString("0") ₽</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="map-form-label" for="Comment">Комментарий водителю</label>
+                            <textarea asp-for="Comment" id="Comment" class="map-input" maxlength="200" rows="2"
+                                      placeholder="Например: у подъезда №2"></textarea>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <div class="order-sheet__footer">
+                <div class="order-summary">
+                    <div class="order-summary__values">
+                        <span class="summary-item" title="Стоимость" aria-label="Стоимость">
+                            <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9"></circle>
+                                <path d="M9.2 8.5h4.2a2.3 2.3 0 0 1 0 4.6H9.2m0 0h6.2M9.2 8.5v7"></path>
+                            </svg>
+                            <span id="summary-price" class="summary-item__value">???</span>
+                        </span>
+                        <span class="summary-item" title="Примерное время в пути" aria-label="Примерное время в пути">
+                            <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9"></circle>
+                                <path d="M12 7v5l3.4 2"></path>
+                            </svg>
+                            <span id="summary-time" class="summary-item__value">???</span>
+                        </span>
+                        <span class="summary-item" title="Расстояние" aria-label="Расстояние">
+                            <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <path d="M7.2 20 5 4m11.8 16L19 4M9.1 8.2h5.8M8.4 12.1h7.2M7.7 16h8.6"></path>
+                            </svg>
+                            <span id="summary-distance" class="summary-item__value">???</span>
+                        </span>
+                    </div>
+                    <button id="create-order-btn" type="submit" name="WaitForDrivers" value="false"
+                            class="btn-order" disabled>Создать заказ</button>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    @if (Model.NoDriversWarning)
+    {
+        <div class="driver-warning" id="no-drivers-warning" role="dialog" aria-modal="true" aria-labelledby="no-drivers-title">
+            <div class="driver-warning__dialog">
+                <div class="driver-warning__title" id="no-drivers-title">Сейчас нет водителей на линии</div>
+                <div class="driver-warning__text">Можно создать заказ и подождать. Поиск начнётся сразу, а при появлении водителя он получит предложение.</div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-success">Создать и ждать</button>
+                    <button type="button" class="btn btn-outline-secondary" id="no-drivers-cancel">Отменить</button>
+                </div>
             </div>
         </div>
-    </div>
+    }
 </div>
 
 @section Scripts {
-    <partial name="_ValidationScriptsPartial" />
-    <script src="~/js/map-picker.js" asp-append-version="true"></script>
+    <script src="~/js/customer-order-create.js" asp-append-version="true"></script>
 }

@@ -721,6 +721,10 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("customer_phone");
 
+                    b.Property<int?>("CustomerRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("customer_rating");
+
                     b.Property<Guid?>("CustomerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("customer_user_id");
@@ -746,6 +750,10 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Property<int>("EstimatedDistanceMeters")
                         .HasColumnType("integer")
                         .HasColumnName("estimated_distance_meters");
+
+                    b.Property<int>("EstimatedDurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated_duration_minutes");
 
                     b.Property<int?>("FinalDistanceMeters")
                         .HasColumnType("integer")
@@ -781,6 +789,10 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                     b.Property<double>("PickupLongitude")
                         .HasColumnType("double precision")
                         .HasColumnName("pickup_longitude");
+
+                    b.Property<DateTimeOffset?>("RatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rated_at_utc");
 
                     b.Property<DateTimeOffset?>("SearchDeadlineAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -893,6 +905,8 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_orders_pickup_longitude", "\"pickup_longitude\" BETWEEN -180 AND 180");
 
                             t.HasCheckConstraint("ck_orders_prices", "\"base_price\" >= 0 AND \"boost_amount\" >= 0 AND \"total_price\" >= 0");
+
+                            t.HasCheckConstraint("ck_orders_rating", "customer_rating IS NULL OR (customer_rating >= 1 AND customer_rating <= 5)");
 
                             t.HasCheckConstraint("ck_orders_status", "\"status\" IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress', 'Completed', 'Cancelled')");
                         });

@@ -63,6 +63,11 @@ builder.Services.AddScoped<DispatchService>();
 builder.Services.AddScoped<TicketService>();
 builder.Services.AddScoped<PayoutService>();
 builder.Services.AddScoped<TrackingService>();
+builder.Services.AddScoped<OrderPreviewService>();
+builder.Services.AddScoped<GeocodingService>();
+builder.Services.AddScoped<DriverRatingService>();
+builder.Services.AddScoped<CustomerOrderPresentationService>();
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IDistanceCalculator, DistanceCalculator>();
 builder.Services.AddSingleton<SimulationService>();
 builder.Services.AddSignalR();
@@ -75,6 +80,14 @@ builder.Services.AddHttpClient<IBankGateway, HttpBankGateway>((services, client)
     client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     var apiKey = configuration["Bank:ApiKey"] ?? "taxipark-bank-key";
     client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+});
+
+builder.Services.AddHttpClient("Nominatim", client =>
+{
+    var baseUrl = builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/";
+    client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", builder.Configuration["Geocoding:UserAgent"] ?? "TaxiParkCourseProject/1.0 (educational project)");
 });
 
 builder.Services.AddControllersWithViews();

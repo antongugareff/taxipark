@@ -16,6 +16,7 @@ public sealed class CustomerController : Controller
     private readonly PaymentService _payments;
     private readonly TrackingService _tracking;
     private readonly DriverService _drivers;
+    private readonly CustomerOrderPresentationService _presentation;
     private readonly UserManager<ApplicationUser> _users;
     private readonly IConfiguration _configuration;
 
@@ -24,6 +25,7 @@ public sealed class CustomerController : Controller
         PaymentService payments,
         TrackingService tracking,
         DriverService drivers,
+        CustomerOrderPresentationService presentation,
         UserManager<ApplicationUser> users,
         IConfiguration configuration)
     {
@@ -31,6 +33,7 @@ public sealed class CustomerController : Controller
         _payments = payments;
         _tracking = tracking;
         _drivers = drivers;
+        _presentation = presentation;
         _users = users;
         _configuration = configuration;
     }
@@ -43,14 +46,62 @@ public sealed class CustomerController : Controller
             return Challenge();
         }
 
-        var orders = await _orders.GetCustomerOrdersAsync(user.Id);
+        var active = await _orders.GetActiveCustomerOrderAsync(user.Id);
+        var last = active is null
+            ? await _orders.GetLastTerminalOrderAsync(user.Id, DateTimeOffset.UtcNow)
+            : null;
+
         return View(new CustomerDashboardViewModel
         {
-            ActiveOrder = await _orders.GetActiveCustomerOrderAsync(user.Id),
-            Orders = orders,
+            ActiveOrder = active is null ? null : await _presentation.BuildAsync(active),
+            LastOrder = last is null ? null : await _presentation.BuildAsync(last),
+            ActiveDriverPosition = active is null ? null : await _tracking.GetOrderDriverPositionAsync(active.Id),
             CardMask = user.BankCardMask,
             HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync()
         });
+    }
+
+    public async Task<IActionResult> History()
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+
+        var orders = await _orders.GetCustomerOrdersAsync(user.Id);
+        return View(new CustomerHistoryViewModel
+        {
+            Orders = await _presentation.BuildManyAsync(orders)
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Rate(Guid id, int rating, string? returnUrl)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+
+        try
+        {
+            await _orders.RateAsync(id, user.Id, rating);
+            TempData["Success"] = "Спасибо за оценку!";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException)
+        {
+            TempData["Error"] = exception.Message;
+        }
+
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return LocalRedirect(returnUrl);
+        }
+
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
@@ -146,13 +197,12 @@ public sealed class CustomerController : Controller
             return NotFound();
         }
 
-        if (order.AssignedDriver is not null)
-        {
-            var driverUser = await _users.FindByIdAsync(order.AssignedDriver.UserId.ToString());
-            ViewBag.DriverName = driverUser?.FullName;
-            ViewBag.DriverPhone = driverUser?.PhoneNumber;
-            ViewBag.DriverPosition = await _tracking.GetOrderDriverPositionAsync(id);
-        }
+        var card = await _presentation.BuildAsync(order);
+        ViewBag.DriverName = card.DriverName;
+        ViewBag.DriverPhone = card.DriverPhone;
+        ViewBag.DriverRating = card.DriverRating;
+        ViewBag.StatusText = card.StatusText;
+        ViewBag.DriverPosition = await _tracking.GetOrderDriverPositionAsync(id);
 
         ViewBag.CardMask = user.BankCardMask;
         ViewBag.BoostMax = FinancialRules.CalculateBoostMax(order.BasePrice, order.BoostStep, order.BoostMaxPercent);
@@ -178,7 +228,7 @@ public sealed class CustomerController : Controller
 
         if (order.Status != OrderStatus.AwaitingPayment)
         {
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Index));
         }
 
         var pending = await _payments.GetPendingOrderPaymentAsync(id);
@@ -202,7 +252,7 @@ public sealed class CustomerController : Controller
         catch (InvalidOperationException exception)
         {
             TempData["Error"] = exception.Message;
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Index));
         }
     }
 
@@ -232,7 +282,7 @@ public sealed class CustomerController : Controller
         catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException)
         {
             TempData["Error"] = exception.Message;
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Index));
         }
     }
 
@@ -291,7 +341,7 @@ public sealed class CustomerController : Controller
             TempData["Error"] = exception.Message;
         }
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]

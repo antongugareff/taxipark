@@ -26,6 +26,7 @@ public static class SettingsDefaults
             [SettingsKeys.PayoutMin] = ("100", "Минимальная сумма вывода, ₽"),
             [SettingsKeys.PayoutMax] = ("300000", "Максимальная сумма вывода за раз, ₽"),
             [SettingsKeys.PayoutIntervalMinutes] = ("60", "Минимальный интервал между заявками на вывод, минут"),
-            [SettingsKeys.PaymentTimeoutMinutes] = ("15", "Время на оплату заказа, минут")
+            [SettingsKeys.PaymentTimeoutMinutes] = ("15", "Время на оплату заказа, минут"),
+            [SettingsKeys.AverageSpeedKmh] = ("60", "Средняя скорость для расчётного времени, км/ч")
         };
 }

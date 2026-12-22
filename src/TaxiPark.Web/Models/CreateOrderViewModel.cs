@@ -6,30 +6,24 @@ namespace TaxiPark.Web.Models;
 public sealed class CreateOrderViewModel
 {
     [Range(-90d, 90d, ErrorMessage = "Широта должна быть от -90 до 90")]
-    [Display(Name = "Широта посадки")]
-    public double PickupLatitude { get; set; } = 52.0456;
+    public double PickupLatitude { get; set; }
 
     [Range(-180d, 180d, ErrorMessage = "Долгота должна быть от -180 до 180")]
-    [Display(Name = "Долгота посадки")]
-    public double PickupLongitude { get; set; } = 47.3794;
+    public double PickupLongitude { get; set; }
 
-    [Required(ErrorMessage = "Введите адрес посадки")]
+    [Required(ErrorMessage = "Введите адрес подачи")]
     [StringLength(500)]
-    [Display(Name = "Адрес посадки")]
-    public string PickupAddress { get; set; } = "Центр Вольска";
+    public string PickupAddress { get; set; } = string.Empty;
 
     [Range(-90d, 90d, ErrorMessage = "Широта должна быть от -90 до 90")]
-    [Display(Name = "Широта высадки")]
-    public double DropoffLatitude { get; set; } = 52.0500;
+    public double DropoffLatitude { get; set; }
 
     [Range(-180d, 180d, ErrorMessage = "Долгота должна быть от -180 до 180")]
-    [Display(Name = "Долгота высадки")]
-    public double DropoffLongitude { get; set; } = 47.4000;
+    public double DropoffLongitude { get; set; }
 
-    [Required(ErrorMessage = "Введите адрес высадки")]
+    [Required(ErrorMessage = "Введите адрес назначения")]
     [StringLength(500)]
-    [Display(Name = "Адрес высадки")]
-    public string DropoffAddress { get; set; } = "Северный район";
+    public string DropoffAddress { get; set; } = string.Empty;
 
     [StringLength(200, ErrorMessage = "Комментарий не должен быть длиннее 200 символов")]
     [Display(Name = "Комментарий водителю")]

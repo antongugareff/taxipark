@@ -67,6 +67,9 @@ public sealed class Order
     public string? CancellationReason { get; set; }
     public Guid? CancelledByUserId { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
+    public int EstimatedDurationMinutes { get; set; }
+    public int? CustomerRating { get; set; }
+    public DateTimeOffset? RatedAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public Tariff Tariff { get; set; } = null!;

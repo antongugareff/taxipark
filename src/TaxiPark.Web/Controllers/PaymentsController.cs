@@ -62,7 +62,7 @@ public sealed class PaymentsController : Controller
             var user = await _users.GetUserAsync(User);
             if (user is not null && payment.Order.CustomerUserId == user.Id)
             {
-                return RedirectToAction("Details", "Customer", new { id = payment.OrderId });
+                return RedirectToAction("Index", "Customer");
             }
         }
 

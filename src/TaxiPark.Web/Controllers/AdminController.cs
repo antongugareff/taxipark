@@ -118,7 +118,8 @@ public sealed class AdminController : Controller
             SettingsKeys.PayoutMin,
             SettingsKeys.PayoutMax,
             SettingsKeys.PayoutIntervalMinutes,
-            SettingsKeys.PaymentTimeoutMinutes
+            SettingsKeys.PaymentTimeoutMinutes,
+            SettingsKeys.AverageSpeedKmh
         };
 
         foreach (var key in numericKeys)

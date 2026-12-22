@@ -33,3 +33,9 @@ src/TaxiPark.Bank/bank-state.json
 src/TaxiPark.Bank/bank-state.db
 src/TaxiPark.Bank/bank-state.db-shm
 src/TaxiPark.Bank/bank-state.db-wal
+
+# Local .NET SDK/tooling installed for verification
+.dotnet/
+.dotnet-cli/
+.runtime/
+.dotnet-install.sh

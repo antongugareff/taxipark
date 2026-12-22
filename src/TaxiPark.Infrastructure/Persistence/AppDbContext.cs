@@ -119,6 +119,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                     "\"dropoff_latitude\" BETWEEN -90 AND 90");
                 table.HasCheckConstraint("ck_orders_dropoff_longitude",
                     "\"dropoff_longitude\" BETWEEN -180 AND 180");
+                table.HasCheckConstraint("ck_orders_rating", "customer_rating IS NULL OR (customer_rating >= 1 AND customer_rating <= 5)");
                 table.HasCheckConstraint("ck_orders_prices",
                     "\"base_price\" >= 0 AND \"boost_amount\" >= 0 AND \"total_price\" >= 0");
             });

@@ -42,6 +42,14 @@ public sealed class FinancialRulesTests
     }
 
     [Fact]
+    public void Eta_RoundsUpAndUsesAverageSpeed()
+    {
+        Assert.Equal(0, FinancialRules.CalculateEtaMinutes(0, 60));
+        Assert.Equal(1, FinancialRules.CalculateEtaMinutes(500, 60));
+        Assert.Equal(2, FinancialRules.CalculateEtaMinutes(1001, 60));
+    }
+
+    [Fact]
     public void BoostMax_IsMultipleOfStep_AndPercentOfBase()
     {
         Assert.Equal(100m, FinancialRules.CalculateBoostMax(123.50m, 50, 100m));

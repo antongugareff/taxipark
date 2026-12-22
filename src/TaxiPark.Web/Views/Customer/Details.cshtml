@@ -1,8 +1,11 @@
 @model Order
+@using System.Globalization
 @{
     ViewData["Title"] = "Заказ";
     var driverName = ViewBag.DriverName as string;
     var driverPhone = ViewBag.DriverPhone as string;
+    var driverRating = ViewBag.DriverRating as decimal?;
+    var statusText = ViewBag.StatusText as string ?? Model.Status.ToRussian();
     var canCancel = Model.Status is not (OrderStatus.Completed or OrderStatus.Cancelled);
     var driverPosition = ViewBag.DriverPosition as DriverOnMapInfo;
     var hasPendingOffer = Model.Offers.Any(offer => offer.Status == OfferStatus.Pending);
@@ -50,7 +53,7 @@
     <div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
             <h2 class="h5 mb-0">Карта</h2>
-            <span class="badge @Model.Status.ToBadgeClass() fs-6">@Model.Status.ToRussian()</span>
+            <span class="badge @Model.Status.ToBadgeClass() fs-6">@statusText</span>
         </div>
         <div id="customer-map" class="rounded border" style="height: 360px;"></div>
     </div>
@@ -64,12 +67,10 @@
                 <div class="mb-3">
                     <div class="small text-muted">Подача</div>
                     <div class="fw-semibold">@Model.PickupAddress</div>
-                    <div class="small text-muted">@Model.PickupLatitude.ToString("0.000000"), @Model.PickupLongitude.ToString("0.000000")</div>
                 </div>
                 <div>
                     <div class="small text-muted">Прибытие</div>
                     <div class="fw-semibold">@Model.DropoffAddress</div>
-                    <div class="small text-muted">@Model.DropoffLatitude.ToString("0.000000"), @Model.DropoffLongitude.ToString("0.000000")</div>
                 </div>
                 <hr />
                 <div class="small text-muted">Комментарий</div>
@@ -132,6 +133,10 @@
                     <span>@Model.EstimatedDistanceMeters.FormatMeters()</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Примерное время</span>
+                    <span>@Model.EstimatedDurationMinutes мин</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
                     <span class="text-muted">Базовая стоимость</span>
                     <span>@Model.BasePrice.ToString("0.00") ₽</span>
                 </div>
@@ -183,7 +188,12 @@
                     <form asp-action="Boost" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
                         <div class="col-auto">
                             <label class="form-label small mb-1">Сумма, ₽</label>
-                            <input name="increment" type="number" min="@Model.BoostStep" step="@Model.BoostStep" value="@Model.BoostStep" class="form-control" />
+                            <select name="increment" class="form-select">
+                                @for (var value = (decimal)Model.BoostStep; value <= boostMax + 0.001m; value += Math.Max(0.01m, (decimal)Model.BoostStep))
+                                {
+                                    <option value="@value.ToString(CultureInfo.InvariantCulture)">+@value.ToString("0") ₽</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-auto">
                             <button type="submit" class="btn btn-outline-primary">Увеличить</button>
@@ -203,7 +213,13 @@
                 }
                 else
                 {
-                    <div class="fw-semibold">@(driverName ?? "Водитель")</div>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="fw-semibold">@(driverName ?? "Водитель")</div>
+                        <span class="driver-rating" title="Средний рейтинг водителя">
+                            <span class="driver-rating__star">★</span>
+                            @(driverRating?.ToString("0.0") ?? "—")
+                        </span>
+                    </div>
                     @if (!string.IsNullOrWhiteSpace(driverPhone))
                     {
                         <div class="text-muted">@driverPhone</div>

@@ -34,6 +34,12 @@ public sealed class TrackingService
             throw new InvalidOperationException("Водитель не на линии.");
         }
 
+        var activeOrder = await _db.Orders
+            .Where(order => order.AssignedDriverId == driver.Id &&
+                OrderStatusRules.Active.Contains(order.Status))
+            .OrderByDescending(order => order.CreatedAtUtc)
+            .FirstOrDefaultAsync();
+
         var activeTrip = await _db.Trips
             .Where(trip => trip.DriverId == driver.Id && trip.Order.Status == OrderStatus.InProgress)
             .OrderByDescending(trip => trip.StartedAtUtc)
@@ -67,13 +73,13 @@ public sealed class TrackingService
             latitude = position.Latitude,
             longitude = position.Longitude,
             recordedAtUtc = position.RecordedAtUtc,
-            orderId = activeTrip?.OrderId
+            orderId = activeOrder?.Id
         };
 
         await _hub.Clients.Group("staff").SendAsync("DriverPositionUpdated", payload);
-        if (activeTrip is not null)
+        if (activeOrder is not null)
         {
-            await _hub.Clients.Group(TrackingHub.OrderGroup(activeTrip.OrderId))
+            await _hub.Clients.Group(TrackingHub.OrderGroup(activeOrder.Id))
                 .SendAsync("DriverPositionUpdated", payload);
         }
 

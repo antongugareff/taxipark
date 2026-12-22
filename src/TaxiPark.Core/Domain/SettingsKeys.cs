@@ -25,4 +25,5 @@ public static class SettingsKeys
     public const string PayoutMax = "PayoutMax";
     public const string PayoutIntervalMinutes = "PayoutIntervalMinutes";
     public const string PaymentTimeoutMinutes = "PaymentTimeoutMinutes";
+    public const string AverageSpeedKmh = "AverageSpeedKmh";
 }

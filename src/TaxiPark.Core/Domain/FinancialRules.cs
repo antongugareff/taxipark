@@ -99,4 +99,14 @@ public static class FinancialRules
         var limit = basePrice * maxPercent / 100m;
         return Math.Floor(limit / step) * step;
     }
+    public static int CalculateEtaMinutes(int distanceMeters, int averageSpeedKmh)
+    {
+        if (distanceMeters <= 0 || averageSpeedKmh <= 0)
+        {
+            return 0;
+        }
+
+        var minutes = distanceMeters / (averageSpeedKmh * 1000d / 60d);
+        return Math.Max(1, (int)Math.Ceiling(minutes));
+    }
 }
