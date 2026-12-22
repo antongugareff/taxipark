@@ -17,10 +17,6 @@ html {
   min-height: 100%;
 }
 
-body {
-  margin-bottom: 60px;
-}
-
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
   color: var(--bs-secondary-color);
   text-align: end;
@@ -28,4 +24,73 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+/* Registration: password strength */
+.password-strength {
+    border: 1px solid #e5e8ec;
+    border-radius: .65rem;
+    margin-top: .55rem;
+    padding: .65rem .75rem;
+    background: #fbfcfd;
+}
+
+.password-strength__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .5rem;
+    margin-bottom: .35rem;
+    font-size: .82rem;
+    color: #4b5563;
+}
+
+.password-strength__head strong {
+    color: #18202a;
+    font-size: .82rem;
+}
+
+.password-strength__bar {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e7eaee;
+}
+
+.password-strength__fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: #dc3545;
+    transition: width .18s ease, background .18s ease;
+}
+
+.password-strength__fill.weak { background: #dc3545; }
+.password-strength__fill.medium { background: #f0ad4e; }
+.password-strength__fill.strong { background: #198754; }
+
+.password-requirements {
+    display: grid;
+    gap: .2rem;
+    margin: .55rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: #6c757d;
+    font-size: .8rem;
+}
+
+.password-requirements li::before {
+    content: "○";
+    display: inline-block;
+    width: 1.1em;
+    color: #aeb6c0;
+}
+
+.password-requirements li.is-met {
+    color: #146c43;
+}
+
+.password-requirements li.is-met::before {
+    content: "✓";
+    color: #198754;
+    font-weight: 700;
 }

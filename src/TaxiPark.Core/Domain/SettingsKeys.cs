@@ -26,4 +26,6 @@ public static class SettingsKeys
     public const string PayoutIntervalMinutes = "PayoutIntervalMinutes";
     public const string PaymentTimeoutMinutes = "PaymentTimeoutMinutes";
     public const string AverageSpeedKmh = "AverageSpeedKmh";
+    public const string DriverContactPhone = "DriverContactPhone";
+    public const string DriverContactEmail = "DriverContactEmail";
 }

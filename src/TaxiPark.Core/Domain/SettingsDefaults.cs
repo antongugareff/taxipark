@@ -27,6 +27,8 @@ public static class SettingsDefaults
             [SettingsKeys.PayoutMax] = ("300000", "Максимальная сумма вывода за раз, ₽"),
             [SettingsKeys.PayoutIntervalMinutes] = ("60", "Минимальный интервал между заявками на вывод, минут"),
             [SettingsKeys.PaymentTimeoutMinutes] = ("15", "Время на оплату заказа, минут"),
-            [SettingsKeys.AverageSpeedKmh] = ("60", "Средняя скорость для расчётного времени, км/ч")
+            [SettingsKeys.AverageSpeedKmh] = ("60", "Средняя скорость для расчётного времени, км/ч"),
+            [SettingsKeys.DriverContactPhone] = ("+7(800) 555 35-35", "Телефон для желающих работать водителем"),
+            [SettingsKeys.DriverContactEmail] = ("mentor@taxipark.local", "Электронная почта для желающих работать водителем")
         };
 }

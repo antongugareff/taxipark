@@ -48,7 +48,7 @@ public sealed class AccountController : Controller
         var user = await _userManager.FindByEmailAsync(model.Email.Trim());
         if (user is null)
         {
-            ModelState.AddModelError(string.Empty, "Неверный email или пароль.");
+            ModelState.AddModelError(string.Empty, "Неверный адрес электронной почты или пароль.");
             return View(model);
         }
 
@@ -60,7 +60,7 @@ public sealed class AccountController : Controller
 
         if (!result.Succeeded)
         {
-            ModelState.AddModelError(string.Empty, "Неверный email или пароль.");
+            ModelState.AddModelError(string.Empty, "Неверный адрес электронной почты или пароль.");
             return View(model);
         }
 
@@ -101,15 +101,22 @@ public sealed class AccountController : Controller
             EmailConfirmed = true,
             PhoneNumber = model.Phone.Trim(),
             PhoneNumberConfirmed = true,
-            FullName = model.FullName.Trim(),
+            FullName = TaxiPark.Web.Helpers.FullNameHelper.Normalize(model.FullName),
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
         var createResult = await _userManager.CreateAsync(user, model.Password);
         if (!createResult.Succeeded)
         {
+            var duplicateEmail = createResult.Errors.Any(error =>
+                error.Code == nameof(IdentityErrorDescriber.DuplicateEmail));
             foreach (var error in createResult.Errors)
             {
+                if (duplicateEmail && error.Code == nameof(IdentityErrorDescriber.DuplicateUserName))
+                {
+                    continue;
+                }
+
                 ModelState.AddModelError(string.Empty, error.Description);
             }
 

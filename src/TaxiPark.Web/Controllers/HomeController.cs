@@ -1,13 +1,24 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TaxiPark.Core.Domain;
 using TaxiPark.Web.Models;
+using TaxiPark.Web.Services;
 
 namespace TaxiPark.Web.Controllers;
 
 public class HomeController : Controller
 {
-    public IActionResult Index()
+    private readonly SettingsService _settings;
+
+    public HomeController(SettingsService settings)
     {
+        _settings = settings;
+    }
+
+    public async Task<IActionResult> Index()
+    {
+        ViewBag.DriverContactPhone = await _settings.GetStringAsync(SettingsKeys.DriverContactPhone);
+        ViewBag.DriverContactEmail = await _settings.GetStringAsync(SettingsKeys.DriverContactEmail);
         return View();
     }
 

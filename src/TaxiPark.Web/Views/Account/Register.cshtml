@@ -15,19 +15,20 @@
 
                     <div class="mb-3">
                         <label asp-for="FullName" class="form-label"></label>
-                        <input asp-for="FullName" class="form-control" autocomplete="name" autofocus />
+                        <input asp-for="FullName" class="form-control" autocomplete="name" maxlength="100" autofocus />
                         <span asp-validation-for="FullName" class="text-danger small"></span>
                     </div>
 
                     <div class="mb-3">
                         <label asp-for="Phone" class="form-label"></label>
-                        <input asp-for="Phone" class="form-control" autocomplete="tel" />
+                        <input asp-for="Phone" class="form-control" autocomplete="tel" inputmode="tel" maxlength="18"
+                               placeholder="+7 (9XX) XXX XX-XX" />
                         <span asp-validation-for="Phone" class="text-danger small"></span>
                     </div>
 
                     <div class="mb-3">
                         <label asp-for="Email" class="form-label"></label>
-                        <input asp-for="Email" class="form-control" autocomplete="username" />
+                        <input asp-for="Email" class="form-control" autocomplete="email" inputmode="email" />
                         <span asp-validation-for="Email" class="text-danger small"></span>
                     </div>
 
@@ -35,6 +36,22 @@
                         <div class="col-md-6">
                             <label asp-for="Password" class="form-label"></label>
                             <input asp-for="Password" class="form-control" autocomplete="new-password" />
+                            <div id="password-strength" class="password-strength d-none" aria-live="polite">
+                                <div class="password-strength__head">
+                                    <span>Надёжность пароля</span>
+                                    <strong id="password-strength-label">Слабый</strong>
+                                </div>
+                                <div class="password-strength__bar">
+                                    <div id="password-strength-bar" class="password-strength__fill"></div>
+                                </div>
+                                <ul class="password-requirements">
+                                    <li data-password-rule="length">Не менее 8 символов</li>
+                                    <li data-password-rule="upper">Заглавная буква</li>
+                                    <li data-password-rule="lower">Строчная буква</li>
+                                    <li data-password-rule="digit">Цифра</li>
+                                    <li data-password-rule="special">Спецсимвол</li>
+                                </ul>
+                            </div>
                             <span asp-validation-for="Password" class="text-danger small"></span>
                         </div>
                         <div class="col-md-6">
@@ -57,4 +74,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/register.js" asp-append-version="true"></script>
 }

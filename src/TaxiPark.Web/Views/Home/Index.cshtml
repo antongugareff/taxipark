@@ -1,15 +1,19 @@
+@using System.Linq
 @{
     ViewData["Title"] = "Главная";
+    var contactPhone = ViewBag.DriverContactPhone as string;
+    var contactEmail = ViewBag.DriverContactEmail as string;
+    var phoneDigits = new string((contactPhone ?? string.Empty).Where(char.IsDigit).ToArray());
 }
 
 <section class="bg-white border rounded-4 shadow-sm p-4 p-md-5 mb-4">
     <div class="row align-items-center g-4">
-        <div class="col-lg-7">
+        <div class="col-lg-8">
             <span class="badge bg-primary-subtle text-primary-emphasis mb-2">Таксопарк · Вольск</span>
-            <h1 class="display-6 fw-semibold mb-3">Автоматизация заказов, поездок и отслеживания водителей</h1>
+            <h1 class="display-6 fw-semibold mb-3">Такси в Вольске — без звонка и лишних ожиданий</h1>
             <p class="lead text-muted mb-4">
-                Единая веб-система для заказов через сайт, предложений водителям, расчёта стоимости и
-                контроля местоположения машин на карте.
+                Укажите маршрут на карте, сразу увидите стоимость и примерное время поездки, а затем
+                сможете следить за машиной водителя на карте.
             </p>
 
             @if (User.Identity?.IsAuthenticated == true)
@@ -42,59 +46,50 @@
                 </div>
             }
         </div>
-        <div class="col-lg-5">
-            <div class="row g-3">
-                <div class="col-6">
-                    <div class="border rounded-3 p-3 h-100 bg-light">
-                        <div class="fs-3 fw-semibold">GPS</div>
-                        <div class="small text-muted">Геолокация водителя и трек поездки</div>
-                    </div>
-                </div>
-                <div class="col-6">
-                    <div class="border rounded-3 p-3 h-100 bg-light">
-                        <div class="fs-3 fw-semibold">SQL</div>
-                        <div class="small text-muted">PostgreSQL, история заказов и статусов</div>
-                    </div>
-                </div>
-                <div class="col-6">
-                    <div class="border rounded-3 p-3 h-100 bg-light">
-                        <div class="fs-3 fw-semibold">Live</div>
-                        <div class="small text-muted">Обновления карты через SignalR</div>
-                    </div>
-                </div>
-                <div class="col-6">
-                    <div class="border rounded-3 p-3 h-100 bg-light">
-                        <div class="fs-3 fw-semibold">4×</div>
-                        <div class="small text-muted">Метода расчёта расстояния</div>
-                    </div>
-                </div>
+        <div class="col-lg-4">
+            <div class="border rounded-4 bg-light p-4">
+                <div class="h5 mb-2">Заказать машину</div>
+                <p class="text-muted mb-0">
+                    Войдите в кабинет клиента, выберите точки подачи и назначения, тариф и надбавку.
+                </p>
             </div>
         </div>
     </div>
 </section>
 
 <div class="row g-3">
-    <div class="col-md-4">
+    <div class="col-md-6">
         <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
+            <div class="card-body p-4">
                 <h2 class="h5">Клиентам</h2>
-                <p class="text-muted mb-0">Заказ по точкам на карте, предварительная стоимость, статус и положение машины.</p>
+                <p class="text-muted mb-0">
+                    Заказ по точкам на карте, стоимость и примерное время до поездки, статус и
+                    положение машины водителя.
+                </p>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-6">
         <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-                <h2 class="h5">Поддержке</h2>
-                <p class="text-muted mb-0">Тикеты, споры по штрафам и проверка справедливости удержаний.</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
+            <div class="card-body p-4">
                 <h2 class="h5">Водителям</h2>
-                <p class="text-muted mb-0">Текущий заказ, статусы поездки и передача геопозиции с телефона.</p>
+                <p class="text-muted">
+                    Хотите работать в компании? Свяжитесь с нами — расскажем об условиях и подключении.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(contactPhone) || !string.IsNullOrWhiteSpace(contactEmail))
+                {
+                    <div class="d-flex flex-column gap-1">
+                        @if (!string.IsNullOrWhiteSpace(contactPhone))
+                        {
+                            <a class="fw-semibold text-decoration-none" href="tel:@phoneDigits">@contactPhone</a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(contactEmail))
+                        {
+                            <a class="text-decoration-none" href="mailto:@contactEmail">@contactEmail</a>
+                        }
+                    </div>
+                }
             </div>
         </div>
     </div>
