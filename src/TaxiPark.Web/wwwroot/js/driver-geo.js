@@ -1,40 +1,95 @@
 (function () {
     'use strict';
 
-    const badge = document.getElementById('geoBadge');
-    const status = document.getElementById('geoStatus');
-    const progress = document.getElementById('geoProgress');
-    const online = window.driverOnline === true;
-
-    if (!badge || !status) {
-        return;
-    }
-
-    function setBadge(text, cssClass) {
-        badge.textContent = text;
-        badge.className = 'badge ' + cssClass;
-    }
-
-    if (!online) {
-        setBadge('не активна', 'bg-secondary');
-        status.textContent = 'Вы не на линии. Выйдите на линию, чтобы передавать геопозицию.';
-        return;
-    }
-
-    if (!window.isSecureContext) {
-        setBadge('нужен HTTPS', 'bg-warning text-dark');
-        status.textContent = 'Браузер разрешает геолокацию только по HTTPS (или на localhost). После включения HTTPS на сайте передача заработает с телефона.';
-        return;
-    }
-
-    if (!('geolocation' in navigator)) {
-        setBadge('не поддерживается', 'bg-danger');
-        status.textContent = 'Этот браузер не поддерживает геолокацию.';
-        return;
-    }
-
-    let lastSentAt = 0;
+    const config = window.driverGeoConfig || {};
+    const overlay = document.getElementById('driver-geo-warning');
+    const message = document.getElementById('driver-geo-message');
+    const title = document.getElementById('driver-geo-title');
+    const retry = document.getElementById('driver-geo-retry');
+    const close = document.getElementById('driver-geo-close');
+    const offlineForm = document.getElementById('driver-go-offline-form');
     let watchId = null;
+    let lastSentAt = 0;
+    let retryHandler = null;
+
+    if (!overlay) {
+        return;
+    }
+
+    function showWarning(text, handler, heading) {
+        if (title) title.textContent = heading || 'Геолокация недоступна';
+        if (message) message.textContent = text;
+        retryHandler = handler || null;
+        if (retry) {
+            retry.classList.toggle('d-none', !retryHandler);
+        }
+        overlay.classList.remove('d-none');
+    }
+
+    function hideWarning() {
+        overlay.classList.add('d-none');
+    }
+
+    if (close) {
+        close.addEventListener('click', hideWarning);
+    }
+
+    if (retry) {
+        retry.addEventListener('click', function () {
+            hideWarning();
+            if (retryHandler) {
+                retryHandler();
+            }
+        });
+    }
+
+    function supported() {
+        return 'geolocation' in navigator;
+    }
+
+    function secure() {
+        return window.isSecureContext;
+    }
+
+    async function permissionState() {
+        if (!navigator.permissions || !navigator.permissions.query) {
+            return 'unknown';
+        }
+
+        try {
+            const result = await navigator.permissions.query({ name: 'geolocation' });
+            return result.state;
+        } catch (error) {
+            return 'unknown';
+        }
+    }
+
+    function currentPosition() {
+        return new Promise(function (resolve, reject) {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                maximumAge: 2000,
+                timeout: 15000
+            });
+        });
+    }
+
+    async function ensurePermission() {
+        if (!secure()) {
+            throw new Error('Геолокация работает только по HTTPS (или на localhost).');
+        }
+
+        if (!supported()) {
+            throw new Error('Этот браузер не поддерживает геолокацию.');
+        }
+
+        const state = await permissionState();
+        if (state === 'denied') {
+            throw new Error('Доступ к геолокации запрещён. Разрешите его в настройках браузера.');
+        }
+
+        return currentPosition();
+    }
 
     function sendPosition(position) {
         const now = Date.now();
@@ -43,7 +98,6 @@
         }
 
         lastSentAt = now;
-
         const body = {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
@@ -53,51 +107,124 @@
             recordedAtUtc: position.timestamp ? new Date(position.timestamp).toISOString() : null
         };
 
+        window.dispatchEvent(new CustomEvent('driver-position', { detail: body }));
+
         fetch('/api/tracking/positions', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
-        })
-            .then(function (response) {
-                if (!response.ok) {
-                    return response.json().catch(function () { return {}; }).then(function (data) {
-                        throw new Error(data.error || 'Не удалось отправить координаты.');
-                    });
-                }
+        }).catch(function () {
+            // A temporary network error should not force the driver offline.
+        });
+    }
 
-                setBadge('активна', 'bg-success');
-                status.textContent = 'Координаты отправляются. Последняя отправка: ' + new Date().toLocaleTimeString('ru-RU');
-                if (progress) {
-                    progress.classList.remove('d-none');
+    function startWatch(initialPosition) {
+        if (watchId != null) {
+            return;
+        }
+
+        if (initialPosition) {
+            sendPosition(initialPosition);
+        }
+
+        watchId = navigator.geolocation.watchPosition(
+            sendPosition,
+            function (error) {
+                const text = error.code === error.PERMISSION_DENIED
+                    ? 'Доступ к геолокации запрещён. Разрешите его в настройках браузера.'
+                    : 'Не удалось определить местоположение. Проверьте, что геолокация включена.';
+                showWarning(text, config.hasActiveOrder ? null : resumeOnline, 'Геолокация отключена');
+                if (error.code === error.PERMISSION_DENIED && !config.hasActiveOrder) {
+                    goOffline();
+                }
+            },
+            { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+    }
+
+    function stopWatch() {
+        if (watchId != null && supported()) {
+            navigator.geolocation.clearWatch(watchId);
+            watchId = null;
+        }
+    }
+
+    function resumeOnline() {
+        ensurePermission()
+            .then(function (position) {
+                hideWarning();
+                if (config.online) {
+                    startWatch(position);
+                } else {
+                    const form = document.getElementById('driver-online-form');
+                    if (form) {
+                        form.submit();
+                    }
                 }
             })
             .catch(function (error) {
-                setBadge('ошибка', 'bg-danger');
-                status.textContent = error.message || 'Ошибка отправки координат.';
+                showWarning(error.message || 'Не удалось включить геолокацию.', resumeOnline);
             });
     }
 
-    function onError(error) {
-        setBadge('нет доступа', 'bg-warning text-dark');
-        if (error.code === error.PERMISSION_DENIED) {
-            status.textContent = 'Доступ к геолокации запрещён. Разрешите его в настройках браузера.';
-        } else {
-            status.textContent = 'Не удалось получить геопозицию: ' + error.message;
+    async function goOffline() {
+        if (config.hasActiveOrder || !offlineForm) {
+            return;
+        }
+
+        try {
+            const response = await fetch(config.goOfflineUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: new FormData(offlineForm)
+            });
+            if (response.ok) {
+                stopWatch();
+                sessionStorage.setItem('driverGeoWarning', 'lost');
+                window.location.reload();
+            }
+        } catch (error) {
+            showWarning('Не удалось снять вас с линии. Проверьте соединение.', resumeOnline);
         }
     }
 
-    setBadge('поиск GPS', 'bg-info text-dark');
-    status.textContent = 'Ожидание сигнала геолокации...';
+    const onlineForm = document.getElementById('driver-online-form');
+    if (onlineForm) {
+        onlineForm.addEventListener('submit', function (event) {
+            const isGoingOnline = onlineForm.querySelector('input[name="isOnline"]')?.value === 'true';
+            if (!isGoingOnline) {
+                return;
+            }
 
-    watchId = navigator.geolocation.watchPosition(
-        sendPosition,
-        onError,
-        { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+            event.preventDefault();
+            ensurePermission()
+                .then(function (position) {
+                    hideWarning();
+                    startWatch(position);
+                    onlineForm.submit();
+                })
+                .catch(function (error) {
+                    showWarning(error.message || 'Без геолокации нельзя выйти на линию.', resumeOnline);
+                });
+        });
+    }
 
-    window.addEventListener('beforeunload', function () {
-        if (watchId != null) {
-            navigator.geolocation.clearWatch(watchId);
-        }
-    });
+    if (config.online) {
+        ensurePermission()
+            .then(function (position) {
+                startWatch(position);
+            })
+            .catch(function (error) {
+                showWarning(error.message || 'Геолокация недоступна.', resumeOnline);
+                if (!config.hasActiveOrder) {
+                    goOffline();
+                }
+            });
+    }
+
+    if (!config.online && sessionStorage.getItem('driverGeoWarning') === 'lost') {
+        sessionStorage.removeItem('driverGeoWarning');
+        showWarning('Связь с геолокацией потеряна, поэтому вы были сняты с линии. Включите её и выйдите на линию снова.',
+            resumeOnline, 'Геолокация отключена');
+    }
 })();

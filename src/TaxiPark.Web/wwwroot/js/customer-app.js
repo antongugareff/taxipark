@@ -45,6 +45,34 @@
         }, delay + 1000);
     });
 
+    document.querySelectorAll('[data-search-deadline]').forEach(function (element) {
+        const deadline = new Date(element.dataset.searchDeadline);
+        if (Number.isNaN(deadline.getTime())) {
+            return;
+        }
+
+        function tickSearch() {
+            const left = Math.max(0, Math.floor((deadline.getTime() - Date.now()) / 1000));
+            const minutes = Math.floor(left / 60);
+            const seconds = left % 60;
+            element.textContent = 'До автоотмены: ' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+            if (left <= 0) {
+                window.setTimeout(function () { window.location.reload(); }, 1500);
+                return;
+            }
+            window.setTimeout(tickSearch, 1000);
+        }
+
+        tickSearch();
+    });
+
+    document.querySelectorAll('[data-wait-driver-until]').forEach(function (element) {
+        const until = new Date(element.dataset.waitDriverUntil);
+        if (!Number.isNaN(until.getTime()) && until.getTime() > Date.now()) {
+            window.setTimeout(function () { window.location.reload(); }, until.getTime() - Date.now() + 600);
+        }
+    });
+
     document.querySelectorAll('[data-wait-timer]').forEach(function (element) {
         const freeUntil = parseDate(element.dataset.freeUntil);
         const paidUntil = parseDate(element.dataset.paidUntil);

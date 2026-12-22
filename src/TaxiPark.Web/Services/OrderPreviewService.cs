@@ -9,17 +9,20 @@ public sealed class OrderPreviewService
 {
     private readonly AppDbContext _db;
     private readonly IDistanceCalculator _distanceCalculator;
+    private readonly IRoadRoutingService _routing;
     private readonly CityService _city;
     private readonly SettingsService _settings;
 
     public OrderPreviewService(
         AppDbContext db,
         IDistanceCalculator distanceCalculator,
+        IRoadRoutingService routing,
         CityService city,
         SettingsService settings)
     {
         _db = db;
         _distanceCalculator = distanceCalculator;
+        _routing = routing;
         _city = city;
         _settings = settings;
     }
@@ -41,10 +44,10 @@ public sealed class OrderPreviewService
             return OrderPreviewResult.Failed("Нет активных тарифов.");
         }
 
-        var distance = _distanceCalculator.Calculate(
-            new GeoPoint(request.PickupLatitude, request.PickupLongitude),
-            new GeoPoint(request.DropoffLatitude, request.DropoffLongitude),
-            DistanceMethod.Haversine);
+        var pickupPoint = new GeoPoint(request.PickupLatitude, request.PickupLongitude);
+        var dropoffPoint = new GeoPoint(request.DropoffLatitude, request.DropoffLongitude);
+        var route = await _routing.GetRouteAsync(pickupPoint, dropoffPoint);
+        var distance = route.DistanceMeters;
         var distanceMeters = (int)Math.Round(distance, MidpointRounding.AwayFromZero);
         if (distanceMeters <= 0)
         {
@@ -78,7 +81,9 @@ public sealed class OrderPreviewService
         return new OrderPreviewResult(
             InsideCity: true,
             DistanceMeters: distanceMeters,
-            EtaMinutes: FinancialRules.CalculateEtaMinutes(distanceMeters, policy.AverageSpeedKmh),
+            EtaMinutes: route.DurationSeconds.HasValue
+                ? Math.Max(1, (int)Math.Ceiling(route.DurationSeconds.Value / 60d))
+                : FinancialRules.CalculateEtaMinutes(distanceMeters, policy.AverageSpeedKmh),
             BasePrice: selected.Price,
             BoostAmount: boost,
             TotalPrice: selected.Price + boost,
@@ -86,7 +91,9 @@ public sealed class OrderPreviewService
             BoostMax: maxBoost,
             SelectedTariffId: selected.Id,
             Tariffs: tariffRows,
-            Error: null);
+            Error: null,
+            RouteGeometry: route.Points,
+            RouteIsFallback: route.IsFallback);
     }
 }
 
@@ -116,11 +123,13 @@ public sealed record OrderPreviewResult(
     decimal BoostMax,
     Guid? SelectedTariffId,
     IReadOnlyList<OrderPreviewTariff> Tariffs,
-    string? Error)
+    string? Error,
+    IReadOnlyList<GeoPoint> RouteGeometry,
+    bool RouteIsFallback)
 {
     public static OrderPreviewResult OutsideCity()
-        => new(false, 0, 0, 0m, 0m, 0m, 0, 0m, null, Array.Empty<OrderPreviewTariff>(), "Точка вне зоны обслуживания Вольска.");
+        => new(false, 0, 0, 0m, 0m, 0m, 0, 0m, null, Array.Empty<OrderPreviewTariff>(), "Точка вне зоны обслуживания Вольска.", Array.Empty<GeoPoint>(), false);
 
     public static OrderPreviewResult Failed(string error)
-        => new(false, 0, 0, 0m, 0m, 0m, 0, 0m, null, Array.Empty<OrderPreviewTariff>(), error);
+        => new(false, 0, 0, 0m, 0m, 0m, 0, 0m, null, Array.Empty<OrderPreviewTariff>(), error, Array.Empty<GeoPoint>(), false);
 }

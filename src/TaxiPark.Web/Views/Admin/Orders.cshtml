@@ -37,7 +37,7 @@ else
                     <div>→ @order.DropoffAddress.ToShortAddress()</div>
                 </div>
                 <div class="app-list__meta">
-                    <span>@(order.AssignedDriver?.Car?.Model ?? "—") @order.AssignedDriver?.Car?.PlateNumber</span>
+                    <span>@(order.AssignedCar?.Model ?? order.AssignedDriver?.Car?.Model ?? "—") @(order.AssignedCar?.PlateNumber ?? order.AssignedDriver?.Car?.PlateNumber)</span>
                     <span>@((order.FinalPrice ?? order.TotalPrice).ToString("0.00")) ₽</span>
                 </div>
             </article>

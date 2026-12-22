@@ -21,6 +21,114 @@ public sealed class DriverService
     public Task<bool> HasAnyOnlineDriverAsync()
         => _db.Drivers.AnyAsync(driver => driver.IsOnline && driver.IsActive);
 
+    public async Task<List<Car>> GetCarsAsync(Guid driverUserId)
+    {
+        var driver = await _db.Drivers.FirstOrDefaultAsync(item => item.UserId == driverUserId);
+        if (driver is null)
+        {
+            return new List<Car>();
+        }
+
+        return await _db.Cars
+            .Where(car => car.DriverId == driver.Id && car.IsActive)
+            .OrderByDescending(car => car.Id == driver.CarId)
+            .ThenBy(car => car.Model)
+            .ThenBy(car => car.PlateNumber)
+            .ToListAsync();
+    }
+
+    public async Task<Car> AddCarAsync(Guid driverUserId, string? plateNumber, string? model)
+    {
+        var driver = await _db.Drivers
+            .Include(item => item.Car)
+            .FirstOrDefaultAsync(item => item.UserId == driverUserId)
+            ?? throw new InvalidOperationException("Профиль водителя не найден.");
+
+        var normalizedModel = LadaModels.Normalize(model)
+            ?? throw new InvalidOperationException("Выберите модель автомобиля из списка LADA.");
+        var normalizedPlate = RussianPlate.Normalize(plateNumber)
+            ?? throw new InvalidOperationException("Введите госномер в формате А123ВС 77 или А123ВС 777.");
+
+        if (await _db.Cars.AnyAsync(car => car.PlateNumber == normalizedPlate))
+        {
+            throw new InvalidOperationException("Машина с таким госномером уже добавлена.");
+        }
+
+        var car = new Car
+        {
+            DriverId = driver.Id,
+            PlateNumber = normalizedPlate,
+            Model = normalizedModel,
+            IsActive = true,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        _db.Cars.Add(car);
+
+        if (driver.Car is null || !driver.Car.IsActive)
+        {
+            driver.CarId = car.Id;
+        }
+
+        await _db.SaveChangesAsync();
+        return car;
+    }
+
+    public async Task SetActiveCarAsync(Guid driverUserId, Guid carId)
+    {
+        var driver = await _db.Drivers.FirstOrDefaultAsync(item => item.UserId == driverUserId)
+            ?? throw new InvalidOperationException("Профиль водителя не найден.");
+
+        if (await HasActiveOrderOrOfferAsync(driver.Id))
+        {
+            throw new InvalidOperationException("Нельзя сменить машину, пока есть активный заказ или предложение.");
+        }
+
+        var car = await _db.Cars.FirstOrDefaultAsync(item =>
+            item.Id == carId && item.DriverId == driver.Id && item.IsActive)
+            ?? throw new InvalidOperationException("Машина не найдена.");
+
+        driver.CarId = car.Id;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task RemoveCarAsync(Guid driverUserId, Guid carId)
+    {
+        var driver = await _db.Drivers.FirstOrDefaultAsync(item => item.UserId == driverUserId)
+            ?? throw new InvalidOperationException("Профиль водителя не найден.");
+
+        if (await HasActiveOrderOrOfferAsync(driver.Id))
+        {
+            throw new InvalidOperationException("Нельзя убрать машину, пока есть активный заказ или предложение.");
+        }
+
+        var car = await _db.Cars.FirstOrDefaultAsync(item =>
+            item.Id == carId && item.DriverId == driver.Id && item.IsActive)
+            ?? throw new InvalidOperationException("Машина не найдена.");
+
+        var wasActive = driver.CarId == car.Id;
+        car.IsActive = false;
+        if (wasActive)
+        {
+            driver.CarId = null;
+            driver.IsOnline = false;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<bool> HasActiveOrderOrOfferAsync(Guid driverId)
+    {
+        var hasActiveOrder = await _db.Orders.AnyAsync(order =>
+            order.AssignedDriverId == driverId && OrderStatusRules.Active.Contains(order.Status));
+        if (hasActiveOrder)
+        {
+            return true;
+        }
+
+        return await _db.DriverOffers.AnyAsync(offer =>
+            offer.DriverId == driverId && offer.Status == OfferStatus.Pending);
+    }
+
     public async Task<IReadOnlyList<DriverOption>> GetDriverOptionsAsync()
     {
         var drivers = await _db.Drivers

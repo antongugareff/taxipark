@@ -41,7 +41,7 @@ public static class DbInitializer
         var driver2 = await EnsureUserAsync(userManager, "driver2@taxipark.local", "Сергей Смирнов", "+7 900 000-00-02", password, RoleNames.Driver);
 
         var car1 = await EnsureCarAsync(db, "А001АА 64", "Lada Vesta", "Белый", 2022);
-        var car2 = await EnsureCarAsync(db, "В002ВВ 64", "Kia Rio", "Синий", 2021);
+        var car2 = await EnsureCarAsync(db, "В002ВВ 64", "Lada Granta", "Синий", 2021);
 
         await EnsureTariffAsync(db, "Стандарт", 100m, 20m);
         await EnsureTariffAsync(db, "Комфорт", 150m, 25m);
@@ -144,7 +144,9 @@ public static class DbInitializer
         ApplicationUser user,
         Car car)
     {
-        var driver = await db.Drivers.FirstOrDefaultAsync(item => item.UserId == user.Id);
+        var driver = await db.Drivers
+            .Include(item => item.Car)
+            .FirstOrDefaultAsync(item => item.UserId == user.Id);
         if (driver is null)
         {
             driver = new Driver
@@ -157,14 +159,24 @@ public static class DbInitializer
             };
             db.Drivers.Add(driver);
             await db.SaveChangesAsync();
-            return;
         }
 
-        if (driver.CarId is null)
+        if (driver.Car is { IsActive: false })
+        {
+            driver.CarId = null;
+        }
+
+        if (driver.CarId is null && car.IsActive)
         {
             driver.CarId = car.Id;
         }
 
+        if (car.DriverId != driver.Id)
+        {
+            car.DriverId = driver.Id;
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static async Task EnsureSettingsAsync(AppDbContext db)

@@ -200,6 +200,10 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -222,6 +226,9 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_cars");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_cars_driver_id");
 
                     b.HasIndex("PlateNumber")
                         .IsUnique()
@@ -646,6 +653,10 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("arrived_at_utc");
 
+                    b.Property<Guid?>("AssignedCarId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_car_id");
+
                     b.Property<Guid?>("AssignedDriverId")
                         .HasColumnType("uuid")
                         .HasColumnName("assigned_driver_id");
@@ -794,6 +805,15 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("rated_at_utc");
 
+                    b.Property<string>("RouteGeometryJson")
+                        .HasColumnType("text")
+                        .HasColumnName("route_geometry_json");
+
+                    b.Property<string>("RouteSource")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("route_source");
+
                     b.Property<DateTimeOffset?>("SearchDeadlineAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("search_deadline_at_utc");
@@ -877,6 +897,9 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_orders");
+
+                    b.HasIndex("AssignedCarId")
+                        .HasDatabaseName("ix_orders_assigned_car_id");
 
                     b.HasIndex("AssignedDriverId")
                         .IsUnique()
@@ -1631,6 +1654,17 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asp_net_user_tokens_asp_net_users_user_id");
                 });
 
+            modelBuilder.Entity("TaxiPark.Core.Domain.Car", b =>
+                {
+                    b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
+                        .WithMany("Cars")
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_cars_drivers_driver_id");
+
+                    b.Navigation("Driver");
+                });
+
             modelBuilder.Entity("TaxiPark.Core.Domain.Charge", b =>
                 {
                     b.HasOne("TaxiPark.Core.Domain.Driver", "Driver")
@@ -1751,6 +1785,12 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TaxiPark.Core.Domain.Order", b =>
                 {
+                    b.HasOne("TaxiPark.Core.Domain.Car", "AssignedCar")
+                        .WithMany()
+                        .HasForeignKey("AssignedCarId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_orders_cars_assigned_car_id");
+
                     b.HasOne("TaxiPark.Core.Domain.Driver", "AssignedDriver")
                         .WithMany("AssignedOrders")
                         .HasForeignKey("AssignedDriverId")
@@ -1769,6 +1809,8 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_orders_tariffs_tariff_id");
+
+                    b.Navigation("AssignedCar");
 
                     b.Navigation("AssignedDriver");
 
@@ -1937,6 +1979,8 @@ namespace TaxiPark.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxiPark.Core.Domain.Driver", b =>
                 {
                     b.Navigation("AssignedOrders");
+
+                    b.Navigation("Cars");
 
                     b.Navigation("Positions");
 

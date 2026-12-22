@@ -129,6 +129,7 @@ public sealed class TrackingService
         var order = await _db.Orders
             .Include(item => item.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(item => item.AssignedCar)
             .FirstOrDefaultAsync(item => item.Id == orderId);
 
         var driver = order?.AssignedDriver;
@@ -136,6 +137,8 @@ public sealed class TrackingService
         {
             return null;
         }
+
+        var car = order?.AssignedCar ?? driver.Car;
 
         var position = await _db.DriverPositions
             .Where(item => item.DriverId == driver.Id)
@@ -152,8 +155,8 @@ public sealed class TrackingService
         return new DriverOnMapInfo(
             driver.Id,
             user?.FullName ?? "Водитель",
-            driver.Car?.Model ?? "—",
-            driver.Car?.PlateNumber ?? "—",
+            car?.Model ?? "—",
+            car?.PlateNumber ?? "—",
             position.Latitude,
             position.Longitude,
             position.RecordedAtUtc);

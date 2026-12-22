@@ -81,6 +81,7 @@ public sealed class CustomerOrderPresentationService
         decimal? driverRating)
     {
         var driver = order.AssignedDriver;
+        var car = order.AssignedCar ?? driver?.Car;
         var name = driverName ?? "Водитель";
         var pendingOffer = order.Offers.Any(offer => offer.Status == OfferStatus.Pending);
         var statusText = order.Status switch
@@ -107,14 +108,19 @@ public sealed class CustomerOrderPresentationService
             Order = order,
             DriverName = driver is null ? null : driverName,
             DriverPhone = driver is null ? null : driverPhone,
-            DriverCarModel = driver?.Car?.Model,
-            DriverPlate = driver?.Car?.PlateNumber,
+            DriverCarModel = car?.Model,
+            DriverPlate = car?.PlateNumber,
             DriverRating = driverRating,
             StatusText = statusText,
             HasPendingOffer = pendingOffer,
             CanPay = order.Status == OrderStatus.AwaitingPayment,
             CanCancel = OrderStatusRules.CustomerActive.Contains(order.Status),
-            CanBoost = order.Status == OrderStatus.Searching && !pendingOffer,
+            CanBoost = order.Status == OrderStatus.Searching &&
+                !pendingOffer &&
+                order.WaitForDriverUntilUtc is not null &&
+                now >= order.WaitForDriverUntilUtc.Value,
+            WaitForDriverUntilUtc = order.WaitForDriverUntilUtc,
+            SearchDeadlineAtUtc = order.SearchDeadlineAtUtc,
             CanRate = canRate,
             IsRated = order.CustomerRating is not null,
             IsCompleted = order.Status == OrderStatus.Completed,

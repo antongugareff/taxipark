@@ -13,11 +13,29 @@
         attribution: '&copy; OpenStreetMap'
     }).addTo(map);
 
-    L.polyline([data.pickup, data.dropoff], {
-        color: '#6c757d',
-        weight: 4,
-        dashArray: '7 7'
-    }).addTo(map);
+    const routePoints = Array.isArray(data.route) && data.route.length > 1
+        ? data.route.map(function (point) { return [point.latitude, point.longitude]; })
+        : [];
+    if (routePoints.length > 1) {
+        L.polyline(routePoints, {
+            color: '#6c757d',
+            weight: 4,
+            dashArray: data.routeIsFallback ? '7 7' : null
+        }).addTo(map);
+    } else {
+        L.polyline([data.pickup, data.dropoff], {
+            color: '#6c757d',
+            weight: 4,
+            dashArray: '7 7'
+        }).addTo(map);
+    }
+
+    if (data.routeIsFallback) {
+        const warning = document.getElementById('route-warning');
+        if (warning) {
+            warning.classList.remove('d-none');
+        }
+    }
 
     L.circleMarker(data.pickup, {
         radius: 8, color: '#0d6efd', fillColor: '#0d6efd', fillOpacity: 0.9, weight: 2

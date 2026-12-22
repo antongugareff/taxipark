@@ -38,5 +38,6 @@ public sealed class CreateOrderViewModel
 
     public bool WaitForDrivers { get; set; }
     public bool NoDriversWarning { get; set; }
+    public bool HasOnlineDrivers { get; set; }
     public IReadOnlyList<Tariff> Tariffs { get; set; } = Array.Empty<Tariff>();
 }

@@ -64,6 +64,11 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(car => car.IsActive).IsRequired();
             entity.Property(car => car.CreatedAtUtc).IsRequired();
             entity.HasIndex(car => car.PlateNumber).IsUnique();
+            entity.HasIndex(car => car.DriverId);
+            entity.HasOne(car => car.Driver)
+                .WithMany(driver => driver.Cars)
+                .HasForeignKey(car => car.DriverId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Driver>(entity =>
@@ -131,6 +136,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(order => order.DropoffAddress).HasMaxLength(500).IsRequired();
             entity.Property(order => order.Comment).HasMaxLength(200);
             entity.Property(order => order.CancellationReason).HasMaxLength(500);
+            entity.Property(order => order.RouteSource).HasMaxLength(30);
             entity.Property(order => order.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.Property(order => order.TariffBaseFee).HasPrecision(12, 2).IsRequired();
             entity.Property(order => order.TariffPerKmRate).HasPrecision(12, 2).IsRequired();
@@ -150,6 +156,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.HasIndex(order => order.Status);
             entity.HasIndex(order => order.CustomerUserId);
             entity.HasIndex(order => order.AssignedDriverId);
+            entity.HasIndex(order => order.AssignedCarId);
             entity.HasIndex(order => order.CustomerUserId)
                 .IsUnique()
                 .HasFilter("customer_user_id IS NOT NULL AND status IN ('AwaitingPayment', 'Searching', 'Accepted', 'DriverEnRoute', 'Arrived', 'InProgress')")
@@ -168,6 +175,11 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                 .WithMany(driver => driver.AssignedOrders)
                 .HasForeignKey(order => order.AssignedDriverId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(order => order.AssignedCar)
+                .WithMany()
+                .HasForeignKey(order => order.AssignedCarId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasOne<ApplicationUser>()
                 .WithMany()

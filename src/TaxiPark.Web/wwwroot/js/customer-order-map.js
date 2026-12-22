@@ -42,8 +42,31 @@
         L.marker(data.dropoff, { icon: dropoffIcon, keyboard: false }).addTo(map);
         bounds.push(data.dropoff);
     }
-    if (bounds.length === 2) {
-        L.polyline([data.pickup, data.dropoff], { color: '#0d6efd', weight: 5, opacity: 0.72 }).addTo(map);
+    const routePoints = Array.isArray(data.route) && data.route.length > 1
+        ? data.route.map(function (point) { return [point.latitude, point.longitude]; })
+        : [];
+    if (routePoints.length > 1) {
+        routePoints.forEach(function (point) { bounds.push(point); });
+        L.polyline(routePoints, {
+            color: '#0d6efd',
+            weight: 5,
+            opacity: 0.72,
+            dashArray: data.routeIsFallback ? '7 7' : null
+        }).addTo(map);
+    } else if (bounds.length === 2) {
+        L.polyline([data.pickup, data.dropoff], {
+            color: '#0d6efd',
+            weight: 5,
+            opacity: 0.72,
+            dashArray: '7 7'
+        }).addTo(map);
+    }
+
+    if (data.routeIsFallback) {
+        const warning = document.getElementById('route-warning');
+        if (warning) {
+            warning.classList.remove('d-none');
+        }
     }
 
     let driverMarker = null;

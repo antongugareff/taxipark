@@ -15,6 +15,7 @@ public sealed class DispatchService
     private readonly OrderService _orders;
     private readonly ChargeService _charges;
     private readonly IDistanceCalculator _distanceCalculator;
+    private readonly IRoadRoutingService _routing;
     private readonly IHubContext<TrackingHub> _hub;
 
     public DispatchService(
@@ -24,6 +25,7 @@ public sealed class DispatchService
         OrderService orders,
         ChargeService charges,
         IDistanceCalculator distanceCalculator,
+        IRoadRoutingService routing,
         IHubContext<TrackingHub> hub)
     {
         _db = db;
@@ -32,6 +34,7 @@ public sealed class DispatchService
         _orders = orders;
         _charges = charges;
         _distanceCalculator = distanceCalculator;
+        _routing = routing;
         _hub = hub;
     }
 
@@ -111,6 +114,7 @@ public sealed class DispatchService
         offer.RespondedAtUtc = now;
 
         order.AssignedDriverId = offer.DriverId;
+        order.AssignedCarId = offer.Driver.CarId;
         order.Status = OrderStatus.Accepted;
         order.AcceptedAtUtc = now;
         order.AcceptedLatitude = lastPosition?.Latitude;
@@ -328,7 +332,7 @@ public sealed class DispatchService
             .Where(driver => driver.IsOnline && driver.IsActive && driver.CarId != null)
             .ToListAsync();
 
-        OfferCandidate? best = null;
+        var candidates = new List<(Guid DriverId, Guid UserId, GeoPoint Position)>();
         foreach (var driver in drivers)
         {
             if (activeDriverIds.Contains(driver.Id) ||
@@ -359,14 +363,19 @@ public sealed class DispatchService
                 continue;
             }
 
-            var distance = _distanceCalculator.Calculate(
-                new GeoPoint(position.Latitude, position.Longitude),
-                new GeoPoint(order.PickupLatitude, order.PickupLongitude),
-                DistanceMethod.Haversine);
+            candidates.Add((driver.Id, driver.UserId, new GeoPoint(position.Latitude, position.Longitude)));
+        }
 
+        var pickupPoint = new GeoPoint(order.PickupLatitude, order.PickupLongitude);
+        var table = await _routing.GetTableAsync(pickupPoint, candidates.Select(candidate => candidate.Position).ToList());
+        OfferCandidate? best = null;
+        for (var index = 0; index < candidates.Count; index++)
+        {
+            var candidate = candidates[index];
+            var distance = index < table.Count ? table[index].DistanceMeters : double.MaxValue;
             if (best is null || distance < best.Distance)
             {
-                best = new OfferCandidate(driver.Id, driver.UserId, distance);
+                best = new OfferCandidate(candidate.DriverId, candidate.UserId, distance);
             }
         }
 
@@ -376,6 +385,7 @@ public sealed class DispatchService
             {
                 order.WaitForDriverUntilUtc = now.AddMinutes(waitMinutes);
                 await _db.SaveChangesAsync();
+                await NotifyOrderAsync(order);
             }
 
             return;

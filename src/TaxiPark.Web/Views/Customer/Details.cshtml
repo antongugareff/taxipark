@@ -9,7 +9,12 @@
     var canCancel = Model.Status is not (OrderStatus.Completed or OrderStatus.Cancelled);
     var driverPosition = ViewBag.DriverPosition as DriverOnMapInfo;
     var hasPendingOffer = Model.Offers.Any(offer => offer.Status == OfferStatus.Pending);
-    var canBoost = Model.Status == OrderStatus.Searching && !hasPendingOffer;
+    var now = DateTimeOffset.UtcNow;
+    var canBoost = Model.Status == OrderStatus.Searching &&
+        !hasPendingOffer &&
+        Model.WaitForDriverUntilUtc is not null &&
+        now >= Model.WaitForDriverUntilUtc.Value;
+    var hasOnlineDrivers = ViewBag.HasOnlineDrivers is bool online && online;
     var boostMax = ViewBag.BoostMax is decimal value ? value : 0m;
     var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     MapMarker? marker = driverPosition is null
@@ -28,7 +33,9 @@
         assignedDriverId = Model.AssignedDriverId,
         pickup = new[] { Model.PickupLatitude, Model.PickupLongitude },
         dropoff = new[] { Model.DropoffLatitude, Model.DropoffLongitude },
-        driver = marker
+        driver = marker,
+        route = RouteGeometry.Deserialize(Model.RouteGeometryJson).Select(point => new { latitude = point.Latitude, longitude = point.Longitude }),
+        routeIsFallback = string.Equals(Model.RouteSource, RouteSources.HaversineFallback, StringComparison.Ordinal)
     };
 }
 
@@ -56,8 +63,26 @@
             <span class="badge @Model.Status.ToBadgeClass() fs-6">@statusText</span>
         </div>
         <div id="customer-map" class="rounded border" style="height: 360px;"></div>
+        <div id="route-warning" class="route-warning d-none" role="status">
+            Маршрут по дорогам временно недоступен — показано расстояние по прямой.
+        </div>
     </div>
 </div>
+
+@if (Model.Status == OrderStatus.Searching && !hasOnlineDrivers)
+{
+    <div class="alert alert-info">Сейчас на линии нет водителей. Заказ ждёт; как только водитель появится, он получит предложение.</div>
+}
+
+@if (Model.Status == OrderStatus.Searching && Model.SearchDeadlineAtUtc is not null)
+{
+    <div class="alert alert-warning py-2" id="search-timer" data-search-deadline="@Model.SearchDeadlineAtUtc.Value.ToString("O")">До автоотмены: …</div>
+}
+
+@if (Model.Status == OrderStatus.Searching && Model.WaitForDriverUntilUtc is not null && Model.WaitForDriverUntilUtc > now)
+{
+    <div class="d-none" data-wait-driver-until="@Model.WaitForDriverUntilUtc.Value.ToString("O")"></div>
+}
 
 <div class="row g-3">
     <div class="col-lg-7">
@@ -173,6 +198,11 @@
 
         @if (canBoost)
         {
+            <div class="alert alert-warning py-2">
+                @(hasOnlineDrivers
+                    ? "Пока не удалось найти водителя. Можно увеличить надбавку или отменить заказ."
+                    : "Водителей на линии нет. Можно увеличить надбавку или отменить заказ.")
+            </div>
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Увеличить надбавку</h2>
@@ -215,7 +245,7 @@
                     {
                         <div class="text-muted">@driverPhone</div>
                     }
-                    <div class="text-muted">@Model.AssignedDriver.Car?.Model @Model.AssignedDriver.Car?.PlateNumber</div>
+                    <div class="text-muted">@(Model.AssignedCar?.Model ?? Model.AssignedDriver?.Car?.Model) @(Model.AssignedCar?.PlateNumber ?? Model.AssignedDriver?.Car?.PlateNumber)</div>
                     @if (Model.Trip is not null)
                     {
                         <hr />

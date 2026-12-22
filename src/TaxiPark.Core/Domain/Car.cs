@@ -9,6 +9,8 @@ public sealed class Car
     public int? Year { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? DriverId { get; set; }
 
+    public Driver? Driver { get; set; }
     public ICollection<Trip> Trips { get; set; } = new List<Trip>();
 }

@@ -13,6 +13,20 @@
         <a class="map-chip" asp-action="Index" aria-label="Назад">← Назад</a>
     </div>
 
+    @if (!Model.HasOnlineDrivers)
+    {
+        <div class="no-drivers-banner" id="no-drivers-banner" role="status">
+            <div class="no-drivers-banner__text">
+                Сейчас ни одного водителя нет, но вы можете создать заказ заранее. Как только водитель появится — мы сразу предложим ему ваш заказ.
+            </div>
+            <button type="button" class="btn-close" id="no-drivers-banner-close" aria-label="Закрыть уведомление"></button>
+        </div>
+    }
+
+    <div id="route-warning" class="route-warning d-none" role="status">
+        Маршрут по дорогам временно недоступен — показано расстояние по прямой.
+    </div>
+
     <section class="map-sheet map-sheet--create order-sheet" id="order-sheet" aria-label="Создание заказа">
         <div class="sheet-handle"></div>
         <form id="order-form" asp-action="Create" method="post" novalidate>
@@ -117,9 +131,9 @@
         <div class="driver-warning" id="no-drivers-warning" role="dialog" aria-modal="true" aria-labelledby="no-drivers-title">
             <div class="driver-warning__dialog">
                 <div class="driver-warning__title" id="no-drivers-title">Сейчас нет водителей на линии</div>
-                <div class="driver-warning__text">Можно создать заказ и подождать. Поиск начнётся сразу, а при появлении водителя он получит предложение.</div>
+                <div class="driver-warning__text">После оплаты заказ начнёт ждать водителя. Как только водитель появится, он получит предложение.</div>
                 <div class="d-flex flex-wrap gap-2">
-                    <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-success">Создать и ждать</button>
+                    <button type="submit" form="order-form" name="WaitForDrivers" value="true" class="btn btn-success">Создать и перейти к оплате</button>
                     <button type="button" class="btn btn-outline-secondary" id="no-drivers-cancel">Отменить</button>
                 </div>
             </div>

@@ -26,7 +26,9 @@
                 plateNumber = Model.ActiveDriverPosition.PlateNumber,
                 latitude = Model.ActiveDriverPosition.Latitude,
                 longitude = Model.ActiveDriverPosition.Longitude
-            }
+            },
+        route = RouteGeometry.Deserialize(order?.RouteGeometryJson).Select(point => new { latitude = point.Latitude, longitude = point.Longitude }),
+        routeIsFallback = string.Equals(order?.RouteSource, RouteSources.HaversineFallback, StringComparison.Ordinal)
     };
     var boostMax = active is null
         ? 0m
@@ -45,6 +47,10 @@
 
 <div class="map-screen">
     <div id="customer-order-map" class="map-screen__map"></div>
+
+    <div id="route-warning" class="route-warning d-none" role="status">
+        Маршрут по дорогам временно недоступен — показано расстояние по прямой.
+    </div>
 
     <div class="map-topbar">
         <a class="map-chip" asp-action="History">История заказов</a>
@@ -68,6 +74,21 @@
                     </div>
                     <a class="small text-decoration-none" asp-action="Details" asp-route-id="@active.Order.Id">Подробнее</a>
                 </div>
+
+                @if (active.Order.Status == OrderStatus.Searching && !Model.HasOnlineDrivers)
+                {
+                    <div class="sheet-notice">Сейчас на линии нет водителей. Заказ ждёт; как только водитель появится, он получит предложение.</div>
+                }
+
+                @if (active.Order.Status == OrderStatus.Searching && active.SearchDeadlineAtUtc is not null)
+                {
+                    <div class="search-timer" id="search-timer" data-search-deadline="@active.SearchDeadlineAtUtc.Value.ToString("O")">До автоотмены: …</div>
+                }
+
+                @if (active.Order.Status == OrderStatus.Searching && active.WaitForDriverUntilUtc is not null && active.WaitForDriverUntilUtc > DateTimeOffset.UtcNow)
+                {
+                    <div class="d-none" data-wait-driver-until="@active.WaitForDriverUntilUtc.Value.ToString("O")"></div>
+                }
 
                 <div class="order-facts">
                     <span class="summary-item" title="Стоимость">
@@ -140,6 +161,15 @@
                     }
                     <a class="btn btn-outline-primary" asp-action="Details" asp-route-id="@active.Order.Id">Подробнее</a>
                 </div>
+
+                @if (active.CanBoost)
+                {
+                    <div class="sheet-notice sheet-notice--prompt">
+                        @(Model.HasOnlineDrivers
+                            ? "Пока не удалось найти водителя. Можно увеличить надбавку или отменить заказ."
+                            : "Водителей на линии нет. Можно увеличить надбавку или отменить заказ.")
+                    </div>
+                }
 
                 @if (active.CanBoost && boostMax > 0m)
                 {

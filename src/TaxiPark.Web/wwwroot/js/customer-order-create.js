@@ -23,6 +23,9 @@
     const boostBlock = boostSelect ? boostSelect.closest('div') : null;
     const tariffStrip = document.getElementById('tariff-strip');
     const errorBox = document.getElementById('order-form-error');
+    const routeWarning = document.getElementById('route-warning');
+    const noDriversBanner = document.getElementById('no-drivers-banner');
+    const noDriversBannerClose = document.getElementById('no-drivers-banner-close');
 
     const inputs = {
         pickup: document.getElementById('PickupAddress'),
@@ -95,7 +98,14 @@
         }
     }
 
+    function setRouteWarning(visible) {
+        if (routeWarning) {
+            routeWarning.classList.toggle('d-none', !visible);
+        }
+    }
+
     function updateRoute() {
+        setRouteWarning(false);
         const points = [];
         if (state.pickup.lat !== null && state.pickup.lng !== null) {
             points.push([state.pickup.lat, state.pickup.lng]);
@@ -284,6 +294,24 @@
                     target.checked = true;
                 }
             }
+        }
+
+        if (Array.isArray(result.routeGeometry) && result.routeGeometry.length > 1) {
+            if (routeLine) {
+                map.removeLayer(routeLine);
+                routeLine = null;
+            }
+            const routePoints = result.routeGeometry.map(function (point) {
+                return [point.latitude, point.longitude];
+            });
+            routeLine = L.polyline(routePoints, {
+                color: '#0d6efd',
+                weight: 5,
+                opacity: 0.76,
+                dashArray: result.routeIsFallback ? '7 7' : null
+            }).addTo(map);
+            setRouteWarning(Boolean(result.routeIsFallback));
+            fitRoute(routePoints);
         }
 
         updateBoostOptions(result.boostMax, result.boostStep);
@@ -571,12 +599,13 @@
     }
 
     form.addEventListener('submit', function (event) {
-        if (!previewReady) {
+        const submitter = event.submitter;
+        const waitingSubmit = submitter && submitter.name === 'WaitForDrivers' && submitter.value === 'true';
+        if (!previewReady && !waitingSubmit) {
             event.preventDefault();
             return;
         }
 
-        const submitter = event.submitter;
         if (submitter) {
             submitter.disabled = true;
             if (submitter.id === 'create-order-btn') {
@@ -591,5 +620,18 @@
         warningCancel.addEventListener('click', function () {
             warning.remove();
         });
+    }
+
+    if (noDriversBanner) {
+        if (sessionStorage.getItem('noDriversBannerDismissed') === '1') {
+            noDriversBanner.remove();
+        }
+
+        if (noDriversBannerClose) {
+            noDriversBannerClose.addEventListener('click', function () {
+                sessionStorage.setItem('noDriversBannerDismissed', '1');
+                noDriversBanner.remove();
+            });
+        }
     }
 })();

@@ -122,7 +122,8 @@ public sealed class CustomerController : Controller
         return View(new CreateOrderViewModel
         {
             Tariffs = tariffs,
-            TariffId = tariffs.FirstOrDefault()?.Id ?? Guid.Empty
+            TariffId = tariffs.FirstOrDefault()?.Id ?? Guid.Empty,
+            HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync()
         });
     }
 
@@ -131,6 +132,8 @@ public sealed class CustomerController : Controller
     public async Task<IActionResult> Create(CreateOrderViewModel model)
     {
         model.Tariffs = await _orders.GetActiveTariffsAsync();
+        var hasDrivers = await _drivers.HasAnyOnlineDriverAsync();
+        model.HasOnlineDrivers = hasDrivers;
         if (!ModelState.IsValid)
         {
             return View(model);
@@ -142,7 +145,6 @@ public sealed class CustomerController : Controller
             return Challenge();
         }
 
-        var hasDrivers = await _drivers.HasAnyOnlineDriverAsync();
         if (!hasDrivers && !model.WaitForDrivers)
         {
             model.NoDriversWarning = true;
@@ -205,6 +207,7 @@ public sealed class CustomerController : Controller
         ViewBag.DriverPosition = await _tracking.GetOrderDriverPositionAsync(id);
 
         ViewBag.CardMask = user.BankCardMask;
+        ViewBag.HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync();
         ViewBag.BoostMax = FinancialRules.CalculateBoostMax(order.BasePrice, order.BoostStep, order.BoostMaxPercent);
         ViewBag.BoostStep = order.BoostStep;
         return View(order);

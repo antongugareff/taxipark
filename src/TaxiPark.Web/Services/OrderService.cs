@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using TaxiPark.Core.Abstractions;
 using TaxiPark.Core.Domain;
 using TaxiPark.Infrastructure.Persistence;
+using TaxiPark.Web.Helpers;
 using TaxiPark.Web.Hubs;
 
 namespace TaxiPark.Web.Services;
@@ -11,6 +13,7 @@ public sealed class OrderService
 {
     private readonly AppDbContext _db;
     private readonly IDistanceCalculator _distanceCalculator;
+    private readonly IRoadRoutingService _routing;
     private readonly SettingsService _settings;
     private readonly CityService _city;
     private readonly LedgerService _ledger;
@@ -21,6 +24,7 @@ public sealed class OrderService
     public OrderService(
         AppDbContext db,
         IDistanceCalculator distanceCalculator,
+        IRoadRoutingService routing,
         SettingsService settings,
         CityService city,
         LedgerService ledger,
@@ -30,6 +34,7 @@ public sealed class OrderService
     {
         _db = db;
         _distanceCalculator = distanceCalculator;
+        _routing = routing;
         _settings = settings;
         _city = city;
         _ledger = ledger;
@@ -46,6 +51,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .Include(order => order.Charges)
             .Where(order => order.CustomerUserId == customerUserId)
@@ -57,6 +63,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .Include(order => order.Payments)
             .Include(order => order.Charges)
@@ -72,6 +79,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .Where(order => order.CustomerUserId == customerUserId &&
                 ((order.Status == OrderStatus.Completed &&
@@ -87,6 +95,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .OrderByDescending(order => order.CreatedAtUtc)
             .Take(take)
@@ -97,6 +106,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .Include(order => order.Payments)
             .Include(order => order.Charges)
@@ -122,6 +132,7 @@ public sealed class OrderService
             .Include(order => order.Tariff)
             .Include(order => order.AssignedDriver!)
             .ThenInclude(driver => driver.Car)
+            .Include(order => order.AssignedCar)
             .Include(order => order.Trip)
             .Include(order => order.Charges)
             .Where(order => order.AssignedDriverId == driverId &&
@@ -166,7 +177,8 @@ public sealed class OrderService
 
         var pickup = new GeoPoint(command.PickupLatitude, command.PickupLongitude);
         var dropoff = new GeoPoint(command.DropoffLatitude, command.DropoffLongitude);
-        var estimatedDistance = _distanceCalculator.Calculate(pickup, dropoff, DistanceMethod.Haversine);
+        var route = await _routing.GetRouteAsync(pickup, dropoff);
+        var estimatedDistance = route.DistanceMeters;
         var estimatedDistanceMeters = (int)Math.Round(estimatedDistance, MidpointRounding.AwayFromZero);
         if (estimatedDistanceMeters <= 0)
         {
@@ -206,7 +218,11 @@ public sealed class OrderService
             TariffPerKmRate = tariff.PerKmRate,
             Status = OrderStatus.AwaitingPayment,
             EstimatedDistanceMeters = estimatedDistanceMeters,
-            EstimatedDurationMinutes = FinancialRules.CalculateEtaMinutes(estimatedDistanceMeters, policy.AverageSpeedKmh),
+            EstimatedDurationMinutes = route.DurationSeconds.HasValue
+                ? Math.Max(1, (int)Math.Ceiling(route.DurationSeconds.Value / 60d))
+                : FinancialRules.CalculateEtaMinutes(estimatedDistanceMeters, policy.AverageSpeedKmh),
+            RouteGeometryJson = RouteGeometry.Serialize(route.Points),
+            RouteSource = route.IsFallback ? RouteSources.HaversineFallback : RouteSources.Osrm,
             BasePrice = basePrice,
             BoostAmount = boost,
             TotalPrice = basePrice + boost,
@@ -769,6 +785,7 @@ public sealed class OrderService
             }
 
             order.AssignedDriverId = null;
+            order.AssignedCarId = null;
             order.AcceptedAtUtc = null;
             order.AcceptedLatitude = null;
             order.AcceptedLongitude = null;
@@ -986,10 +1003,10 @@ public sealed class OrderService
         }
 
         var driverId = order.AssignedDriverId.Value;
-        var total = _distanceCalculator.Calculate(
-            new GeoPoint(order.AcceptedLatitude.Value, order.AcceptedLongitude.Value),
-            new GeoPoint(order.PickupLatitude, order.PickupLongitude),
-            DistanceMethod.Haversine);
+        var acceptancePoint = new GeoPoint(order.AcceptedLatitude.Value, order.AcceptedLongitude.Value);
+        var pickupPoint = new GeoPoint(order.PickupLatitude, order.PickupLongitude);
+        var route = await _routing.GetRouteAsync(acceptancePoint, pickupPoint);
+        var total = route.DistanceMeters;
         var traveled = await GetTrackDistanceAsync(
             driverId,
             order.AcceptedAtUtc.Value,

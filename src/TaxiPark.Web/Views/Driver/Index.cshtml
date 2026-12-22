@@ -1,18 +1,21 @@
 @model DriverDashboardViewModel
+@using TaxiPark.Core.Domain
 @{
-    ViewData["Title"] = "Линия водителя";
+    ViewData["Title"] = "Главная водителя";
     var driver = Model.Driver;
-    var order = Model.Order;
     var offer = Model.PendingOffer;
+    var canManageCars = Model.ActiveOrder is null && offer is null;
+    string TabClass(string name) => Model.ActiveTab == name ? "active" : string.Empty;
+    string PaneClass(string name) => Model.ActiveTab == name ? "tab-pane fade show active" : "tab-pane fade";
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-4">
+<div class="app-page-head">
     <div>
-        <h1 class="h3 mb-1">Линия водителя</h1>
+        <h1 class="h3 mb-1">Главная водителя</h1>
         <p class="text-muted mb-0">
             @if (driver?.IsOnline == true)
             {
-                <text>Вы на линии. Ожидайте персональные предложения заказов.</text>
+                <text>Вы на линии. Предложения приходят персонально.</text>
             }
             else
             {
@@ -34,30 +37,296 @@
 }
 else
 {
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div>
-                <div class="small text-muted">Автомобиль</div>
-                <div class="fw-semibold">@(driver.Car?.Model ?? "не назначен") @driver.Car?.PlateNumber</div>
-            </div>
-            <form asp-action="ToggleOnline" method="post" class="d-inline">
-                <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
-                <button type="submit" class="btn @(driver.IsOnline ? "btn-outline-danger" : "btn-success")">
-                    @(driver.IsOnline ? "Уйти с линии" : "Выйти на линию")
-                </button>
-            </form>
+    @if (Model.ActiveOrder is not null)
+    {
+        <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>У вас есть активный заказ. Он открыт на карте; вкладки профиля и финансов доступны через меню.</span>
+            <a class="btn btn-sm btn-primary" asp-action="ActiveOrder">Вернуться к заказу</a>
         </div>
-    </div>
+    }
 
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="h5 mb-0">Геолокация</h2>
-                <span id="geoBadge" class="badge bg-secondary">не активна</span>
+    <ul class="nav nav-pills driver-tabs mb-3" id="driverMainTabs" role="tablist">
+        @if (Model.ActiveOrder is not null)
+        {
+            <li class="nav-item" role="presentation">
+                <a class="nav-link" asp-action="ActiveOrder">Активный заказ</a>
+            </li>
+        }
+        else
+        {
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @TabClass("line")" id="driver-line-tab" data-bs-toggle="tab"
+                        data-bs-target="#driver-tab-line" type="button" role="tab" aria-controls="driver-tab-line"
+                        aria-selected="@(Model.ActiveTab == "line")">Линия</button>
+            </li>
+        }
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @TabClass("profile")" id="driver-profile-tab" data-bs-toggle="tab"
+                    data-bs-target="#driver-tab-profile" type="button" role="tab" aria-controls="driver-tab-profile"
+                    aria-selected="@(Model.ActiveTab == "profile")">Профиль</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @TabClass("finance")" id="driver-finance-tab" data-bs-toggle="tab"
+                    data-bs-target="#driver-tab-finance" type="button" role="tab" aria-controls="driver-tab-finance"
+                    aria-selected="@(Model.ActiveTab == "finance")">Финансы</button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="driverTabContent">
+        <div class="@PaneClass("line")" id="driver-tab-line" role="tabpanel" aria-labelledby="driver-line-tab">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="small text-muted">Активная машина</div>
+                        <div class="fw-semibold">
+                            @if (driver.Car is null)
+                            {
+                                <text>не выбрана</text>
+                            }
+                            else
+                            {
+                                <text>@driver.Car.Model @driver.Car.PlateNumber</text>
+                            }
+                        </div>
+                    </div>
+                    @if (driver.Car is null)
+                    {
+                        <a class="btn btn-primary" asp-action="Index" asp-route-tab="profile">Добавить машину</a>
+                    }
+                    else
+                    {
+                        <form id="driver-online-form" asp-action="ToggleOnline" method="post" class="d-inline">
+                            <input type="hidden" name="isOnline" value="@(driver.IsOnline ? "false" : "true")" />
+                            <button type="submit" class="btn @(driver.IsOnline ? "btn-outline-danger" : "btn-success")">
+                                @(driver.IsOnline ? "Уйти с линии" : "Выйти на линию")
+                            </button>
+                        </form>
+                    }
+                </div>
             </div>
-            <p id="geoStatus" class="small text-muted mb-2">Отслеживание включается автоматически при выходе на линию.</p>
-            <div class="progress d-none" id="geoProgress" role="progressbar" aria-label="Передача координат">
-                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+
+            @if (driver.Car is null)
+            {
+                <div class="alert alert-warning mt-3">Без активной машины выйти на линию нельзя.</div>
+            }
+            else if (!driver.IsOnline)
+            {
+                <p class="text-muted mt-3 mb-0">Выйдите на линию, чтобы получать предложения заказов.</p>
+            }
+        </div>
+
+        <div class="@PaneClass("profile")" id="driver-tab-profile" role="tabpanel" aria-labelledby="driver-profile-tab">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Данные водителя</h2>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="small text-muted">ФИО</div>
+                            <div class="fw-semibold">@Model.FullName</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted">Телефон</div>
+                            <div class="fw-semibold">@(Model.PhoneNumber ?? "—")</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted">Электронная почта</div>
+                            <div class="fw-semibold">@(Model.Email ?? "—")</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Мои машины</h2>
+                    @if (Model.Cars.Count == 0)
+                    {
+                        <p class="text-muted">Машин пока нет.</p>
+                    }
+                    else
+                    {
+                        <div class="app-list">
+                            @foreach (var car in Model.Cars)
+                            {
+                                var isActive = driver.CarId == car.Id;
+                                <article class="app-list__item">
+                                    <div class="app-list__top">
+                                        <div>
+                                            <div class="fw-semibold">@car.Model</div>
+                                            <div class="small text-muted">@car.PlateNumber</div>
+                                        </div>
+                                        @if (isActive)
+                                        {
+                                            <span class="badge bg-success">Активная</span>
+                                        }
+                                    </div>
+                                    <div class="app-list__actions">
+                                        @if (!isActive)
+                                        {
+                                            <form asp-action="SetActiveCar" method="post">
+                                                <input type="hidden" name="carId" value="@car.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@(canManageCars ? null : "disabled")">Сделать активной</button>
+                                            </form>
+                                        }
+                                        <form asp-action="RemoveCar" method="post" onsubmit="return confirm('Убрать машину из профиля? История поездок сохранится.');">
+                                            <input type="hidden" name="carId" value="@car.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" disabled="@(canManageCars ? null : "disabled")">Убрать</button>
+                                        </form>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Добавить машину</h2>
+                    <form asp-action="AddCar" method="post" class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label" for="carPlate">Госномер</label>
+                            <input id="carPlate" name="plateNumber" class="form-control" maxlength="20"
+                                   placeholder="А123ВС 77" autocomplete="off" inputmode="text" />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="carModel">Модель</label>
+                            <input id="carModel" name="model" class="form-control" list="ladaModels"
+                                   placeholder="Начните вводить модель" autocomplete="off" />
+                            <datalist id="ladaModels">
+                                @foreach (var ladaModel in LadaModels.All)
+                                {
+                                    <option value="@ladaModel"></option>
+                                }
+                            </datalist>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary w-100">Добавить</button>
+                        </div>
+                    </form>
+                    <div class="form-text mt-2">Модель только из списка LADA. Госномер — формат РФ, например А123ВС 77.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="@PaneClass("finance")" id="driver-tab-finance" role="tabpanel" aria-labelledby="driver-finance-tab">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="h5 mb-1">Рабочий баланс</h2>
+                            <div class="fs-4 fw-semibold">@Model.Balance.ToString("0.00") ₽</div>
+                        </div>
+                    </div>
+                    <form asp-action="RequestPayout" method="post" class="row g-2 align-items-end mt-3">
+                        <div class="col-sm-4">
+                            <label class="form-label small mb-1">Сумма</label>
+                            <input name="Amount" type="number" min="100" step="1" class="form-control" />
+                        </div>
+                        <div class="col-sm-3">
+                            <label class="form-label small mb-1">Способ</label>
+                            <select name="Method" class="form-select">
+                                <option value="Sbp">СБП</option>
+                                <option value="Card">Карта</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-3">
+                            <label class="form-label small mb-1">Реквизиты</label>
+                            <input name="Destination" class="form-control" maxlength="200" placeholder="Телефон или карта" />
+                        </div>
+                        <div class="col-sm-2">
+                            <button type="submit" class="btn btn-outline-primary w-100">Вывести</button>
+                        </div>
+                    </form>
+                    <div class="small text-muted mt-2">Минимум 100 ₽, максимум 300 000 ₽, не чаще раза в час от создания заявки.</div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">История операций</h2>
+                    @if (Model.FinanceOperations.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Нет операций.</p>
+                    }
+                    else
+                    {
+                        <div class="compact-list">
+                            @foreach (var operation in Model.FinanceOperations)
+                            {
+                                <div class="compact-row">
+                                    <div>
+                                        <div class="fw-semibold">@operation.Description</div>
+                                        <div class="small text-muted">@operation.CreatedAtUtc.ToVolskTime()</div>
+                                    </div>
+                                    <div class="text-end fw-semibold @(operation.Amount < 0 ? "text-danger" : "text-success")">
+                                        @(operation.Amount > 0 ? "+" : string.Empty)@operation.Amount.ToString("0.00") ₽
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Мои удержания</h2>
+                    @if (Model.Charges.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Удержаний нет.</p>
+                    }
+                    else
+                    {
+                        <div class="compact-list">
+                            @foreach (var charge in Model.Charges)
+                            {
+                                <div class="compact-row">
+                                    <div>
+                                        <div class="fw-semibold">@charge.Type.ToRussian()</div>
+                                        <div class="small text-muted">@charge.Amount.ToString("0.00") ₽</div>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="badge @charge.Status.ToBadgeClass()">@charge.Status.ToRussian()</span>
+                                        @if (charge.Ticket is not null)
+                                        {
+                                            <div class="mt-2"><a class="btn btn-sm btn-outline-secondary" asp-controller="Ticket" asp-action="Details" asp-route-id="@charge.Ticket.Id">Тикет</a></div>
+                                        }
+                                        else if (charge.Status != ChargeStatus.Refunded)
+                                        {
+                                            <div class="mt-2"><a class="btn btn-sm btn-outline-warning" asp-controller="Ticket" asp-action="Create" asp-route-chargeId="@charge.Id">Оспорить</a></div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h5 mb-0">Обращения</h2>
+                        <a class="btn btn-sm btn-outline-primary" asp-controller="Ticket" asp-action="Index">Все тикеты</a>
+                    </div>
+                    @if (Model.Tickets.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Обращений нет.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var ticket in Model.Tickets.Take(10))
+                            {
+                                <li class="list-group-item px-0">
+                                    <a asp-controller="Ticket" asp-action="Details" asp-route-id="@ticket.Id">@ticket.Subject</a>
+                                    <span class="badge bg-secondary ms-1">@ticket.Status.ToRussian()</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
             </div>
         </div>
     </div>
@@ -110,223 +379,20 @@ else
         <input type="hidden" id="offer-expires-at" value="@offer.ExpiresAtUtc.ToString("O")" />
     }
 
-    @if (order is null)
-    {
-        @if (offer is null)
-        {
-            <div class="card border-0 shadow-sm">
-                <div class="card-body text-center py-5">
-                    <h2 class="h5">Активного заказа нет</h2>
-                    <p class="text-muted mb-0">Заказ появится здесь персональным предложением. Свободного списка заказов нет.</p>
-                </div>
-            </div>
-        }
-    }
-    else
-    {
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-body">
-                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                    <div>
-                        <h2 class="h5 mb-1">Активный заказ #@order.Id.ToString("N").Substring(0, 8)</h2>
-                        <div class="text-muted">@order.CustomerName, @order.CustomerPhone</div>
-                    </div>
-                    <span class="badge @order.Status.ToBadgeClass() fs-6">@order.Status.ToRussian()</span>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <div class="small text-muted">Подача</div>
-                        <div class="fw-semibold">@order.PickupAddress.ToShortAddress()</div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">Прибытие</div>
-                        <div class="fw-semibold">@order.DropoffAddress.ToShortAddress()</div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">Стоимость</div>
-                        <div class="fw-semibold">@order.TotalPrice.ToString("0.00") ₽</div>
-                        <div class="small text-muted">База @order.BasePrice.ToString("0.00") + надбавка @order.BoostAmount.ToString("0.00")</div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="small text-muted">Комментарий клиента</div>
-                        <div>@(string.IsNullOrWhiteSpace(order.Comment) ? "—" : order.Comment)</div>
-                    </div>
-                </div>
-
-                @if (order.Status == OrderStatus.Arrived && order.WaitStartedAtUtc is not null)
-                {
-                    <div class="alert alert-info py-2">
-                        Ожидание: 2 минуты бесплатно, затем 15 минут платно.
-                        Платное ожидание: @order.WaitInitialPercent.ToString("0")% + @order.WaitStepPercent.ToString("0")% за полную минуту, максимум @order.WaitMaxPercent.ToString("0")%.
-                        <div class="small mt-1" id="wait-timer"
-                             data-wait-start="@order.WaitStartedAtUtc.Value.ToString("O")"
-                             data-free-minutes="@order.WaitFreeMinutes"
-                             data-initial-percent="@order.WaitInitialPercent"
-                             data-step-percent="@order.WaitStepPercent"
-                             data-max-percent="@order.WaitMaxPercent"></div>
-                    </div>
-                }
-
-                <div class="d-flex flex-wrap gap-2">
-                    @if (order.Status == OrderStatus.Accepted)
-                    {
-                        <form asp-action="EnRoute" asp-route-id="@order.Id" method="post">
-                            <button type="submit" class="btn btn-primary">Выехал к клиенту</button>
-                        </form>
-                    }
-                    @if (order.Status == OrderStatus.DriverEnRoute)
-                    {
-                        <form asp-action="Arrived" asp-route-id="@order.Id" method="post">
-                            <button type="submit" class="btn btn-warning">Прибыл</button>
-                        </form>
-                    }
-                    @if (order.Status == OrderStatus.Arrived)
-                    {
-                        <form asp-action="StartTrip" asp-route-id="@order.Id" method="post">
-                            <button type="submit" class="btn btn-primary">Начать поездку</button>
-                        </form>
-                    }
-                    @if (order.Status == OrderStatus.InProgress)
-                    {
-                        <form asp-action="CompleteTrip" asp-route-id="@order.Id" method="post">
-                            <button type="submit" class="btn btn-success">Завершить поездку</button>
-                        </form>
-                    }
-                    @if (order.Status is OrderStatus.Accepted or OrderStatus.DriverEnRoute or OrderStatus.Arrived or OrderStatus.InProgress)
-                    {
-                        <form asp-action="CancelOrder" asp-route-id="@order.Id" method="post" onsubmit="return confirm('Отменить заказ? При отмене возможен штраф.');">
-                            <button type="submit" class="btn btn-outline-danger">
-                                @(order.Status == OrderStatus.InProgress ? "Прервать поездку" : "Отменить заказ")
-                            </button>
-                        </form>
-                    }
-                </div>
-            </div>
-        </div>
-    }
-
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-                <div>
-                    <h2 class="h5 mb-1">Рабочий баланс</h2>
-                    <div class="fs-4 fw-semibold">@Model.Balance.ToString("0.00") ₽</div>
-                    <div class="small text-muted">90% заказа, 100% чаевых и платного ожидания; штрафы удерживаются из баланса.</div>
-                </div>
-            </div>
-            <form asp-action="RequestPayout" method="post" class="row g-2 align-items-end mt-3">
-                <div class="col-sm-4">
-                    <label class="form-label small mb-1">Сумма</label>
-                    <input name="Amount" type="number" min="100" step="1" class="form-control" />
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label small mb-1">Способ</label>
-                    <select name="Method" class="form-select">
-                        <option value="Sbp">СБП</option>
-                        <option value="Card">Карта</option>
-                    </select>
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label small mb-1">Реквизиты</label>
-                    <input name="Destination" class="form-control" maxlength="200" placeholder="Телефон или карта" />
-                </div>
-                <div class="col-sm-2">
-                    <button type="submit" class="btn btn-outline-primary w-100">Вывести</button>
-                </div>
-            </form>
-            <div class="small text-muted mt-2">Минимум 100 ₽, максимум 300 000 ₽, не чаще раза в час от создания заявки.</div>
-            @if (Model.Payouts.Count > 0)
-            {
-                <hr />
-                <div class="compact-list">
-                    @foreach (var payout in Model.Payouts.Take(10))
-                    {
-                        <div class="compact-row">
-                            <div>
-                                <div class="fw-semibold">@payout.Amount.ToString("0.00") ₽</div>
-                                <div class="small text-muted">@payout.CreatedAtUtc.ToVolskTime()</div>
-                            </div>
-                            <div class="text-end">
-                                <div>@payout.Method.ToRussian()</div>
-                                <div class="small text-muted">@payout.Status.ToRussian()</div>
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-    </div>
-
-    <div class="row g-3">
-        <div class="col-lg-7">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Мои удержания</h2>
-                    @if (Model.Charges.Count == 0)
-                    {
-                        <p class="text-muted mb-0">Удержаний нет.</p>
-                    }
-                    else
-                    {
-                        <div class="compact-list">
-                            @foreach (var charge in Model.Charges)
-                            {
-                                <div class="compact-row">
-                                    <div>
-                                        <div class="fw-semibold">@charge.Type.ToRussian()</div>
-                                        <div class="small text-muted">@charge.Amount.ToString("0.00") ₽</div>
-                                    </div>
-                                    <div class="text-end">
-                                        <span class="badge @charge.Status.ToBadgeClass()">@charge.Status.ToRussian()</span>
-                                        @if (charge.Ticket is not null)
-                                        {
-                                            <div class="mt-2"><a class="btn btn-sm btn-outline-secondary" asp-controller="Ticket" asp-action="Details" asp-route-id="@charge.Ticket.Id">Тикет</a></div>
-                                        }
-                                        else if (charge.Status != ChargeStatus.Refunded)
-                                        {
-                                            <div class="mt-2"><a class="btn btn-sm btn-outline-warning" asp-controller="Ticket" asp-action="Create" asp-route-chargeId="@charge.Id">Оспорить</a></div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
-        <div class="col-lg-5">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h2 class="h5 mb-0">Обращения</h2>
-                        <a class="btn btn-sm btn-outline-primary" asp-controller="Ticket" asp-action="Index">Все тикеты</a>
-                    </div>
-                    @if (Model.Tickets.Count == 0)
-                    {
-                        <p class="text-muted mb-0">Обращений нет.</p>
-                    }
-                    else
-                    {
-                        <ul class="list-group list-group-flush">
-                            @foreach (var ticket in Model.Tickets.Take(10))
-                            {
-                                <li class="list-group-item px-0">
-                                    <a asp-controller="Ticket" asp-action="Details" asp-route-id="@ticket.Id">@ticket.Subject</a>
-                                    <span class="badge bg-secondary ms-1">@ticket.Status.ToRussian()</span>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
+    <partial name="_DriverGeoOverlay" />
+    <form id="driver-go-offline-form" asp-action="GoOffline" method="post" class="d-none">@Html.AntiForgeryToken()</form>
 }
 
 @section Scripts {
-    <partial name="_ValidationScriptsPartial" />
-    <script>window.driverOnline = @(Model.Driver?.IsOnline == true ? "true" : "false");</script>
+    <script>
+        window.driverOnline = @(driver?.IsOnline == true ? "true" : "false");
+        window.driverGeoConfig = {
+            online: @(driver?.IsOnline == true ? "true" : "false"),
+            hasActiveOrder: @(Model.ActiveOrder is not null ? "true" : "false"),
+            goOfflineUrl: '@Url.Action("GoOffline", "Driver")'
+        };
+    </script>
     <script src="~/js/driver-geo.js" asp-append-version="true"></script>
     <script src="~/js/driver-dashboard.js" asp-append-version="true"></script>
+    <script src="~/js/driver-profile.js" asp-append-version="true"></script>
 }

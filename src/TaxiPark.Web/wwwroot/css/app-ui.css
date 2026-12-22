@@ -420,3 +420,48 @@ body.app-shell {
     border-bottom: 0;
     padding-bottom: 0;
 }
+
+.driver-geo-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, .48);
+}
+
+.driver-geo-warning {
+    width: min(100%, 420px);
+    padding: 1.35rem;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .3);
+}
+
+.driver-tabs .nav-link {
+    color: var(--app-muted);
+    font-weight: 600;
+}
+
+.driver-tabs .nav-link.active {
+    background: var(--app-brand);
+    color: #fff;
+}
+
+.compact-row > .text-end {
+    white-space: nowrap;
+}
+
+.compact-row {
+    min-width: 0;
+}
+
+.compact-row > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.compact-row > div:first-child .fw-semibold {
+    overflow-wrap: anywhere;
+}

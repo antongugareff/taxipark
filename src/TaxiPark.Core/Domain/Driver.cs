@@ -11,6 +11,7 @@ public sealed class Driver
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public Car? Car { get; set; }
+    public ICollection<Car> Cars { get; set; } = new List<Car>();
     public ICollection<Trip> Trips { get; set; } = new List<Trip>();
     public ICollection<Order> AssignedOrders { get; set; } = new List<Order>();
     public ICollection<DriverPosition> Positions { get; set; } = new List<DriverPosition>();

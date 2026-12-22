@@ -63,6 +63,7 @@ builder.Services.AddScoped<DriverService>();
 builder.Services.AddScoped<DispatchService>();
 builder.Services.AddScoped<TicketService>();
 builder.Services.AddScoped<PayoutService>();
+builder.Services.AddScoped<DriverFinanceService>();
 builder.Services.AddScoped<TrackingService>();
 builder.Services.AddScoped<OrderPreviewService>();
 builder.Services.AddScoped<GeocodingService>();
@@ -81,6 +82,15 @@ builder.Services.AddHttpClient<IBankGateway, HttpBankGateway>((services, client)
     client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     var apiKey = configuration["Bank:ApiKey"] ?? "taxipark-bank-key";
     client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+});
+
+builder.Services.AddHttpClient<IRoadRoutingService, OsrmRoadRoutingService>((services, client) =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["Routing:BaseUrl"] ?? "https://router.project-osrm.org/";
+    client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+    client.Timeout = TimeSpan.FromSeconds(configuration.GetValue<int?>("Routing:TimeoutSeconds") ?? 5);
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", configuration["Routing:UserAgent"] ?? "TaxiParkCourseProject/1.0");
 });
 
 builder.Services.AddHttpClient("Nominatim", client =>

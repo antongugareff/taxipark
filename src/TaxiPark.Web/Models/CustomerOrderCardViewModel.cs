@@ -15,6 +15,8 @@ public sealed class CustomerOrderCardViewModel
     public bool CanPay { get; set; }
     public bool CanCancel { get; set; }
     public bool CanBoost { get; set; }
+    public DateTimeOffset? WaitForDriverUntilUtc { get; set; }
+    public DateTimeOffset? SearchDeadlineAtUtc { get; set; }
     public bool CanRate { get; set; }
     public bool IsRated { get; set; }
     public bool IsCompleted { get; set; }

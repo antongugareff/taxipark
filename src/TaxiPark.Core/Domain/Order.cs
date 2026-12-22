@@ -23,6 +23,8 @@ public sealed class Order
     public OrderStatus Status { get; set; } = OrderStatus.AwaitingPayment;
 
     public int EstimatedDistanceMeters { get; set; }
+    public string? RouteGeometryJson { get; set; }
+    public string? RouteSource { get; set; }
     public decimal BasePrice { get; set; }
     public decimal BoostAmount { get; set; }
     public decimal TotalPrice { get; set; }
@@ -32,6 +34,7 @@ public sealed class Order
     public string? Comment { get; set; }
 
     public Guid? AssignedDriverId { get; set; }
+    public Guid? AssignedCarId { get; set; }
     public DateTimeOffset? AcceptedAtUtc { get; set; }
     public double? AcceptedLatitude { get; set; }
     public double? AcceptedLongitude { get; set; }
@@ -74,6 +77,7 @@ public sealed class Order
 
     public Tariff Tariff { get; set; } = null!;
     public Driver? AssignedDriver { get; set; }
+    public Car? AssignedCar { get; set; }
     public Trip? Trip { get; set; }
     public ICollection<OrderStatusHistory> StatusHistory { get; set; } = new List<OrderStatusHistory>();
     public ICollection<DriverOffer> Offers { get; set; } = new List<DriverOffer>();
