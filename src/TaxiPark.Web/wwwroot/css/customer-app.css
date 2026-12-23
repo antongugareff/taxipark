@@ -759,6 +759,11 @@ body.map-app {
         transform 0.12s ease;
 }
 
+.map-input.is-keyboard-armed {
+    border-color: #198754;
+    box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.16);
+}
+
 .map-sheet--create.is-collapsed > form {
     display: none;
 }

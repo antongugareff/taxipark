@@ -1026,6 +1026,82 @@
         updateButton();
     }
 
+    const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarsePointer) {
+        const keyboardFields = Array.from(form.querySelectorAll('input, textarea')).filter(function (field) {
+            if (field.tagName === 'TEXTAREA') {
+                return true;
+            }
+            const type = (field.getAttribute('type') || 'text').toLowerCase();
+            return type === 'text' || type === 'search' || type === 'email' || type === 'tel' || type === 'url' || type === 'password';
+        });
+        const ARMED_CLASS = 'is-keyboard-armed';
+        let armedField = null;
+        let openingField = null;
+
+        function disarmField() {
+            if (armedField) {
+                armedField.classList.remove(ARMED_CLASS);
+                armedField = null;
+            }
+        }
+
+        function armField(field) {
+            if (armedField && armedField !== field) {
+                disarmField();
+            }
+            armedField = field;
+            field.readOnly = true;
+            field.classList.add(ARMED_CLASS);
+            field.blur();
+        }
+
+        function openKeyboard(field) {
+            field.classList.remove(ARMED_CLASS);
+            armedField = null;
+            field.readOnly = false;
+            openingField = field;
+            field.blur();
+            field.focus();
+            window.setTimeout(function () {
+                if (openingField === field) {
+                    openingField = null;
+                }
+            }, 0);
+        }
+
+        keyboardFields.forEach(function (field) {
+            field.readOnly = true;
+
+            field.addEventListener('click', function () {
+                if (openingField === field) {
+                    return;
+                }
+                if (!field.readOnly) {
+                    return;
+                }
+                if (armedField === field) {
+                    openKeyboard(field);
+                    return;
+                }
+                armField(field);
+            });
+
+            field.addEventListener('blur', function () {
+                if (openingField === field) {
+                    return;
+                }
+                field.readOnly = true;
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            if (armedField && event.target !== armedField) {
+                disarmField();
+            }
+        });
+    }
+
     form.addEventListener('submit', function (event) {
         const submitter = event.submitter;
         const waitingSubmit = submitter && submitter.name === 'WaitForDrivers' && submitter.value === 'true';
