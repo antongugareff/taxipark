@@ -45,6 +45,12 @@ public sealed class SupportController : Controller
             return Challenge();
         }
 
+        if (note is { Length: > 2000 })
+        {
+            TempData["Error"] = "Обоснование не должно быть длиннее 2000 символов.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         try
         {
             await _tickets.ResolveAsync(id, user.Id, refund, note);
@@ -66,6 +72,12 @@ public sealed class SupportController : Controller
         if (user is null)
         {
             return Challenge();
+        }
+
+        if (string.IsNullOrWhiteSpace(body) || body.Length > 2000)
+        {
+            TempData["Error"] = "Введите сообщение (до 2000 символов).";
+            return RedirectToAction(nameof(Details), new { id });
         }
 
         await _tickets.AddMessageAsync(id, user.Id, true, body);

@@ -14,7 +14,7 @@ public static class SettingsDefaults
             [SettingsKeys.CancelFeePercent] = ("20", "Стоимость платной отмены, % от суммы заказа"),
             [SettingsKeys.BoostStep] = ("50", "Шаг надбавки, ₽"),
             [SettingsKeys.BoostMaxPercent] = ("100", "Максимальная надбавка, % от базовой стоимости"),
-            [SettingsKeys.OfferSeconds] = ("30", "Время на ответ на оффер, секунд"),
+            [SettingsKeys.OfferSeconds] = ("60", "Время на ответ на оффер, секунд"),
             [SettingsKeys.NoDriverWaitMinutes] = ("5", "Ожидание нового водителя после отказа, минут"),
             [SettingsKeys.AutoCancelMinutes] = ("15", "Автоотмена поиска водителя, минут"),
             [SettingsKeys.FreezeHours] = ("12", "Заморозка удержаний, часов"),

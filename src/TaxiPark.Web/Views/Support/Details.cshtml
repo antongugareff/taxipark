@@ -48,8 +48,8 @@
                         </div>
                     }
                 }
-                <form asp-action="AddMessage" asp-route-id="@Model.Id" method="post" class="mt-3">
-                    <textarea name="body" class="form-control" rows="2" placeholder="Ответ поддержки"></textarea>
+                <form asp-action="AddMessage" asp-route-id="@Model.Id" method="post" class="mt-3" data-client-validate>
+                    <textarea name="body" class="form-control" rows="2" placeholder="Ответ поддержки" maxlength="2000" required></textarea>
                     <button type="submit" class="btn btn-outline-primary btn-sm mt-2">Отправить</button>
                 </form>
             </div>
@@ -77,12 +77,12 @@
                 {
                     <form asp-action="Resolve" asp-route-id="@Model.Id" method="post" class="mb-2">
                         <input type="hidden" name="refund" value="true" />
-                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование возврата"></textarea>
+                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование возврата" maxlength="2000"></textarea>
                         <button type="submit" class="btn btn-success w-100">Признать отмену обоснованной и вернуть средства</button>
                     </form>
                     <form asp-action="Resolve" asp-route-id="@Model.Id" method="post">
                         <input type="hidden" name="refund" value="false" />
-                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование отказа"></textarea>
+                        <textarea name="note" class="form-control mb-2" rows="2" placeholder="Обоснование отказа" maxlength="2000"></textarea>
                         <button type="submit" class="btn btn-outline-danger w-100">Оставить удержание</button>
                     </form>
                 }

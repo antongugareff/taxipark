@@ -20,10 +20,12 @@
                 <div class="mb-3">
                     <label asp-for="Type" class="form-label"></label>
                     <select asp-for="Type" class="form-select" asp-items="Html.GetEnumSelectList<TicketType>()"></select>
+                    <span asp-validation-for="Type" class="text-danger small"></span>
                 </div>
                 <div class="mb-3">
                     <label asp-for="Subject" class="form-label"></label>
                     <input asp-for="Subject" class="form-control" maxlength="200" />
+                    <span asp-validation-for="Subject" class="text-danger small"></span>
                 </div>
             }
             else

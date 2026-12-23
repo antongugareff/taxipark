@@ -108,7 +108,7 @@
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Комментарий водителю</h2>
-                    <form asp-action="UpdateComment" asp-route-id="@Model.Id" method="post">
+                    <form asp-action="UpdateComment" asp-route-id="@Model.Id" method="post" data-client-validate>
                         <textarea name="comment" class="form-control" rows="2" maxlength="200">@Model.Comment</textarea>
                         <div class="form-text">Можно менять до принятия заказа водителем. Максимум 200 символов.</div>
                         <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Сохранить комментарий</button>
@@ -206,10 +206,10 @@
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Увеличить надбавку</h2>
-                    <form asp-action="Boost" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
+                    <form asp-action="Boost" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end" data-client-validate>
                         <div class="col-auto">
                             <label class="form-label small mb-1">Сумма, ₽</label>
-                            <select name="increment" class="form-select">
+                            <select name="increment" class="form-select" required>
                                 @for (var value = (decimal)Model.BoostStep; value <= boostMax + 0.001m; value += Math.Max(0.01m, (decimal)Model.BoostStep))
                                 {
                                     <option value="@value.ToString(CultureInfo.InvariantCulture)">+@value.ToString("0") ₽</option>
@@ -266,9 +266,9 @@
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Чаевые водителю</h2>
-                    <form asp-action="Tip" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
+                    <form asp-action="Tip" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end" data-client-validate>
                         <div class="col-auto">
-                            <input name="amount" type="number" min="1" step="10" class="form-control" />
+                            <input name="amount" type="number" min="1" step="10" class="form-control" required />
                         </div>
                         <div class="col-auto">
                             <button type="submit" class="btn btn-outline-success">Оставить чаевые</button>

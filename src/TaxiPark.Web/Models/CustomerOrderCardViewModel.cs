@@ -21,4 +21,5 @@ public sealed class CustomerOrderCardViewModel
     public bool IsRated { get; set; }
     public bool IsCompleted { get; set; }
     public bool IsCancelled { get; set; }
+    public bool CanRepeat { get; set; }
 }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using TaxiPark.Core.Domain;
 using TaxiPark.Core.Security;
 using TaxiPark.Infrastructure.Identity;
+using TaxiPark.Web.Helpers;
 using TaxiPark.Web.Models;
 using TaxiPark.Web.Services;
 
@@ -61,6 +62,29 @@ public sealed class CustomerController : Controller
         });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ActiveSheet()
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var active = await _orders.GetActiveCustomerOrderAsync(user.Id);
+        if (active is null)
+        {
+            return NoContent();
+        }
+
+        return PartialView("_ActiveOrderSheet", new CustomerDashboardViewModel
+        {
+            ActiveOrder = await _presentation.BuildAsync(active),
+            ActiveDriverPosition = await _tracking.GetOrderDriverPositionAsync(active.Id),
+            HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync()
+        });
+    }
+
     public async Task<IActionResult> History()
     {
         var user = await _users.GetUserAsync(User);
@@ -105,7 +129,7 @@ public sealed class CustomerController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(Guid? repeatOrderId)
     {
         var user = await _users.GetUserAsync(User);
         if (user is null)
@@ -119,12 +143,31 @@ public sealed class CustomerController : Controller
         }
 
         var tariffs = await _orders.GetActiveTariffsAsync();
-        return View(new CreateOrderViewModel
+        var model = new CreateOrderViewModel
         {
             Tariffs = tariffs,
             TariffId = tariffs.FirstOrDefault()?.Id ?? Guid.Empty,
             HasOnlineDrivers = await _drivers.HasAnyOnlineDriverAsync()
-        });
+        };
+
+        if (repeatOrderId is not null)
+        {
+            var original = await _orders.GetOrderAsync(repeatOrderId.Value);
+            if (original is not null &&
+                original.CustomerUserId == user.Id &&
+                CustomerOrderPresentationService.IsRepeatable(original))
+            {
+                model.PickupAddress = original.PickupAddress.ToShortAddress();
+                model.PickupLatitude = original.PickupLatitude;
+                model.PickupLongitude = original.PickupLongitude;
+                model.DropoffAddress = original.DropoffAddress.ToShortAddress();
+                model.DropoffLatitude = original.DropoffLatitude;
+                model.DropoffLongitude = original.DropoffLongitude;
+                model.Comment = original.Comment;
+            }
+        }
+
+        return View(model);
     }
 
     [HttpPost]

@@ -37,7 +37,7 @@
 }
 else
 {
-    @if (Model.ActiveOrder is not null)
+    @if (Model.ActiveOrder is not null && !Model.ShowActiveOrder)
     {
         <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span>У вас есть активный заказ. Он открыт на карте; вкладки профиля и финансов доступны через меню.</span>
@@ -46,7 +46,7 @@ else
     }
 
     <ul class="nav nav-pills driver-tabs mb-3" id="driverMainTabs" role="tablist">
-        @if (Model.ActiveOrder is not null)
+        @if (Model.ActiveOrder is not null && !Model.ShowActiveOrder)
         {
             <li class="nav-item" role="presentation">
                 <a class="nav-link" asp-action="ActiveOrder">Активный заказ</a>
@@ -104,6 +104,11 @@ else
                     }
                 </div>
             </div>
+
+            @if (Model.ActiveOrder is not null && Model.ShowActiveOrder)
+            {
+                <partial name="_ActiveOrderCard" model="Model.ActiveOrder" />
+            }
 
             @if (driver.Car is null)
             {
@@ -183,16 +188,17 @@ else
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Добавить машину</h2>
-                    <form asp-action="AddCar" method="post" class="row g-3 align-items-end">
+                    <form asp-action="AddCar" method="post" class="row g-3 align-items-end" data-client-validate>
                         <div class="col-md-4">
                             <label class="form-label" for="carPlate">Госномер</label>
                             <input id="carPlate" name="plateNumber" class="form-control" maxlength="20"
-                                   placeholder="А123ВС 77" autocomplete="off" inputmode="text" />
+                                   placeholder="А123ВС 77" autocomplete="off" inputmode="text" required data-validate-plate />
                         </div>
                         <div class="col-md-5">
                             <label class="form-label" for="carModel">Модель</label>
                             <input id="carModel" name="model" class="form-control" list="ladaModels"
-                                   placeholder="Начните вводить модель" autocomplete="off" />
+                                   placeholder="Начните вводить модель" autocomplete="off" required
+                                   data-validate-lada="ladaModels" />
                             <datalist id="ladaModels">
                                 @foreach (var ladaModel in LadaModels.All)
                                 {
@@ -218,21 +224,21 @@ else
                             <div class="fs-4 fw-semibold">@Model.Balance.ToString("0.00") ₽</div>
                         </div>
                     </div>
-                    <form asp-action="RequestPayout" method="post" class="row g-2 align-items-end mt-3">
+                    <form asp-action="RequestPayout" method="post" class="row g-2 align-items-end mt-3" data-client-validate>
                         <div class="col-sm-4">
                             <label class="form-label small mb-1">Сумма</label>
-                            <input name="Amount" type="number" min="100" step="1" class="form-control" />
+                            <input name="Amount" type="number" min="100" step="1" class="form-control" required />
                         </div>
                         <div class="col-sm-3">
                             <label class="form-label small mb-1">Способ</label>
-                            <select name="Method" class="form-select">
+                            <select name="Method" class="form-select" required>
                                 <option value="Sbp">СБП</option>
                                 <option value="Card">Карта</option>
                             </select>
                         </div>
                         <div class="col-sm-3">
                             <label class="form-label small mb-1">Реквизиты</label>
-                            <input name="Destination" class="form-control" maxlength="200" placeholder="Телефон или карта" />
+                            <input name="Destination" class="form-control" maxlength="200" placeholder="Телефон или карта" required />
                         </div>
                         <div class="col-sm-2">
                             <button type="submit" class="btn btn-outline-primary w-100">Вывести</button>
@@ -341,7 +347,7 @@ else
                     </div>
                     <div class="modal-body">
                         <div class="alert alert-warning py-2">
-                            Предложение действительно <strong><span id="offerCountdown">30</span> сек.</strong>
+                            Предложение действительно <strong><span id="offerCountdown">@Math.Max(1, (int)Math.Ceiling((offer.ExpiresAtUtc - DateTimeOffset.UtcNow).TotalSeconds))</span> сек.</strong>
                         </div>
                         <div class="mb-2">
                             <div class="small text-muted">Подача</div>

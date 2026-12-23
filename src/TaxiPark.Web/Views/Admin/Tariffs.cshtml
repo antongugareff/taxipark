@@ -20,16 +20,16 @@
                 <span class="badge @(tariff.IsActive ? "bg-success" : "bg-secondary")">@(tariff.IsActive ? "Активен" : "Неактивен")</span>
             </div>
 
-            <form asp-action="SaveTariff" method="post">
+            <form asp-action="SaveTariff" method="post" data-client-validate>
                 <input type="hidden" name="id" value="@tariff.Id" />
                 <div class="row g-3 align-items-end">
                     <div class="col-sm-4">
                         <label class="form-label" for="base-@tariff.Id">Базовая ставка</label>
-                        <input id="base-@tariff.Id" name="baseFee" value="@tariff.BaseFee.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" />
+                        <input id="base-@tariff.Id" name="baseFee" value="@tariff.BaseFee.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" min="0" required />
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label" for="rate-@tariff.Id">За километр</label>
-                        <input id="rate-@tariff.Id" name="perKmRate" value="@tariff.PerKmRate.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" />
+                        <input id="rate-@tariff.Id" name="perKmRate" value="@tariff.PerKmRate.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" type="number" step="0.01" min="0" required />
                     </div>
                     <div class="col-sm-4">
                         <div class="form-check mb-2">

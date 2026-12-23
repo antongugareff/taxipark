@@ -47,7 +47,7 @@ public sealed class DriverController : Controller
         _users = users;
     }
 
-    public async Task<IActionResult> Index(string? tab = null)
+    public async Task<IActionResult> Index(string? tab = null, bool showActive = false)
     {
         var user = await _users.GetUserAsync(User);
         if (user is null)
@@ -59,7 +59,7 @@ public sealed class DriverController : Controller
         var activeOrder = await _orders.GetDriverActiveOrderAsync(user.Id);
         var activeTab = tab is "profile" or "finance" ? tab : "line";
 
-        if (activeOrder is not null && activeTab == "line")
+        if (activeOrder is not null && activeTab == "line" && !showActive)
         {
             return RedirectToAction(nameof(ActiveOrder));
         }
@@ -87,6 +87,7 @@ public sealed class DriverController : Controller
             PhoneNumber = user.PhoneNumber,
             Email = user.Email,
             ActiveTab = activeTab,
+            ShowActiveOrder = activeOrder is not null && activeTab == "line" && showActive,
             Cars = await _drivers.GetCarsAsync(user.Id),
             FinanceOperations = await _finance.GetOperationsAsync(user.Id),
             Payouts = payouts,
@@ -330,6 +331,12 @@ public sealed class DriverController : Controller
         if (user is null)
         {
             return Challenge();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Проверьте сумму и реквизиты вывода.";
+            return RedirectToAction(nameof(Index), new { tab = "finance" });
         }
 
         try

@@ -1,0 +1,89 @@
+@model Order
+@using TaxiPark.Core.Domain
+@using TaxiPark.Web.Helpers
+@{
+    var order = Model;
+}
+
+<section class="card border-0 shadow-sm mt-3 driver-active-card" aria-label="Активный заказ">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-1">Активный заказ</h2>
+                <div class="text-muted small">@order.Status.ToRussian()</div>
+            </div>
+            <a class="btn btn-sm btn-primary" asp-action="ActiveOrder">Открыть карту</a>
+        </div>
+
+        <div class="driver-box">
+            <div class="driver-box__title">
+                <span>@order.CustomerName</span>
+                <span class="fw-normal text-muted">@order.CustomerPhone</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(order.Comment))
+            {
+                <div class="driver-box__meta">@order.Comment</div>
+            }
+        </div>
+
+        <div class="order-facts mb-2">
+            <span class="summary-item" title="Стоимость">@order.TotalPrice.ToString("0.00") ₽</span>
+            <span class="summary-item" title="Примерное время в пути">@order.EstimatedDurationMinutes мин</span>
+            <span class="summary-item" title="Расстояние">@order.EstimatedDistanceMeters.FormatMeters()</span>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+                <div class="small text-muted">Подача</div>
+                <div class="fw-semibold">@order.PickupAddress.ToShortAddress()</div>
+            </div>
+            <div class="col-sm-6">
+                <div class="small text-muted">Назначение</div>
+                <div class="fw-semibold">@order.DropoffAddress.ToShortAddress()</div>
+            </div>
+        </div>
+
+        <div class="active-status @(order.Status == OrderStatus.Arrived ? "active-status--waiting" : null)">
+            @order.Status.ToRussian()
+            @if (order.Status == OrderStatus.Arrived)
+            {
+                <div class="wait-timer" data-wait-timer
+                     data-free-until="@order.WaitFreeUntilUtc?.ToString("O")"
+                     data-paid-until="@order.WaitPaidUntilUtc?.ToString("O")">Ожидание: …</div>
+            }
+        </div>
+
+        <div class="sheet-actions">
+            @if (order.Status == OrderStatus.Accepted)
+            {
+                <form asp-action="EnRoute" asp-route-id="@order.Id" method="post">
+                    <button type="submit" class="btn btn-primary">Выехал к клиенту</button>
+                </form>
+            }
+            @if (order.Status == OrderStatus.DriverEnRoute)
+            {
+                <form asp-action="Arrived" asp-route-id="@order.Id" method="post">
+                    <button type="submit" class="btn btn-warning">Прибыл</button>
+                </form>
+            }
+            @if (order.Status == OrderStatus.Arrived)
+            {
+                <form asp-action="StartTrip" asp-route-id="@order.Id" method="post">
+                    <button type="submit" class="btn btn-primary">Начать поездку</button>
+                </form>
+            }
+            @if (order.Status == OrderStatus.InProgress)
+            {
+                <form asp-action="CompleteTrip" asp-route-id="@order.Id" method="post">
+                    <button type="submit" class="btn btn-success">Завершить поездку</button>
+                </form>
+            }
+            <form asp-action="CancelOrder" asp-route-id="@order.Id" method="post"
+                  onsubmit="return confirm('Отменить заказ? При отмене возможен штраф.');">
+                <button type="submit" class="btn btn-outline-danger">
+                    @(order.Status == OrderStatus.InProgress ? "Прервать поездку" : "Отменить заказ")
+                </button>
+            </form>
+        </div>
+    </div>
+</section>

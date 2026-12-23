@@ -88,6 +88,13 @@
         bounds.push(point);
     }
 
+    function removeDriverMarker() {
+        if (driverMarker) {
+            map.removeLayer(driverMarker);
+            driverMarker = null;
+        }
+    }
+
     if (data.driver) {
         upsertDriver(data.driver);
     }
@@ -117,43 +124,99 @@
     }
 
     const toast = document.getElementById('status-toast');
+    const toastText = document.getElementById('status-toast-text');
+    const toastClose = document.getElementById('status-toast-close');
     let queue = [];
     let showing = false;
-    let reloadPending = false;
+    let toastTimer = null;
+    let refreshInFlight = false;
+    let refreshAgain = false;
+
+    function hideToast() {
+        if (!toast) {
+            return;
+        }
+
+        toast.classList.remove('is-visible');
+        showing = false;
+        if (toastTimer) {
+            window.clearTimeout(toastTimer);
+            toastTimer = null;
+        }
+
+        if (queue.length > 0) {
+            processQueue();
+        }
+    }
 
     function processQueue() {
-        if (showing || queue.length === 0) {
+        if (showing || queue.length === 0 || !toast || !toastText) {
             return;
         }
 
         showing = true;
-        reloadPending = true;
         const item = queue.shift();
-        if (toast) {
-            toast.textContent = item.message;
-            toast.classList.add('is-visible');
-        }
-
-        window.setTimeout(function () {
-            if (toast) {
-                toast.classList.remove('is-visible');
-            }
-            showing = false;
-            if (queue.length > 0) {
-                processQueue();
-            } else if (reloadPending) {
-                window.location.reload();
-            }
-        }, Math.max(500, Number(item.durationMs) || 1000));
+        toastText.textContent = item.message;
+        toast.classList.add('is-visible');
+        toastTimer = window.setTimeout(hideToast, 5000);
     }
 
-    function enqueue(message, durationMs) {
+    function enqueue(message) {
         if (!message) {
             return;
         }
 
-        queue.push({ message: message, durationMs: durationMs });
+        queue.push({ message: message });
         processQueue();
+    }
+
+    if (toastClose) {
+        toastClose.addEventListener('click', hideToast);
+    }
+
+    async function refreshActiveSheet() {
+        if (refreshInFlight) {
+            refreshAgain = true;
+            return;
+        }
+
+        refreshInFlight = true;
+        try {
+            const response = await fetch('/Customer/ActiveSheet', {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                cache: 'no-store'
+            });
+
+            if (response.status === 204) {
+                window.location.reload();
+                return;
+            }
+
+            if (!response.ok) {
+                return;
+            }
+
+            const html = await response.text();
+            const documentFragment = new DOMParser().parseFromString(html, 'text/html');
+            const freshSheet = documentFragment.getElementById('active-order-sheet');
+            const currentSheet = document.getElementById('active-order-sheet');
+            if (freshSheet && currentSheet) {
+                currentSheet.replaceWith(document.importNode(freshSheet, true));
+                if (window.customerApp && window.customerApp.initTimers) {
+                    window.customerApp.initTimers(document.getElementById('active-order-sheet') || document);
+                }
+            }
+        } catch (error) {
+            console.error('Failed to refresh active order', error);
+        } finally {
+            refreshInFlight = false;
+            if (refreshAgain) {
+                refreshAgain = false;
+                refreshActiveSheet();
+            }
+        }
     }
 
     const connection = new signalR.HubConnectionBuilder()
@@ -169,7 +232,8 @@
 
     connection.on('OrderStatusEvent', function (payload) {
         if (!payload || payload.orderId === data.orderId) {
-            enqueue(payload?.message, payload?.durationMs);
+            enqueue(payload?.message);
+            refreshActiveSheet();
         }
     });
 
@@ -178,17 +242,23 @@
             return;
         }
 
+        if (payload && Object.prototype.hasOwnProperty.call(payload, 'assignedDriverId')) {
+            data.assignedDriverId = payload.assignedDriverId;
+            if (!payload.assignedDriverId) {
+                removeDriverMarker();
+            }
+        }
+
         if (payload && payload.statusEvent) {
-            enqueue(payload.statusEvent, payload.statusEventDurationMs);
+            enqueue(payload.statusEvent);
+        }
+
+        if (payload && (payload.status === 'Completed' || payload.status === 'Cancelled')) {
+            window.location.reload();
             return;
         }
 
-        if (showing || queue.length > 0) {
-            reloadPending = true;
-            return;
-        }
-
-        window.location.reload();
+        refreshActiveSheet();
     });
 
     connection.start()

@@ -28,7 +28,10 @@
     </div>
 
     <section class="map-sheet map-sheet--create order-sheet" id="order-sheet" aria-label="Создание заказа">
-        <div class="sheet-handle"></div>
+        <button type="button" class="sheet-drag-handle" id="sheet-drag-handle"
+                aria-label="Изменить положение формы заказа" aria-expanded="false" aria-controls="order-form">
+            <span class="sheet-handle" aria-hidden="true"></span>
+        </button>
         <form id="order-form" asp-action="Create" method="post" novalidate>
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="PickupLatitude" id="PickupLatitude" />

@@ -74,6 +74,12 @@ public sealed class CustomerOrderPresentationService
             .ToList();
     }
 
+    public static bool IsRepeatable(Order order) =>
+        order.Status == OrderStatus.Cancelled &&
+        order.CancelledByUserId is not null &&
+        order.CancelledByUserId == order.CustomerUserId &&
+        string.Equals(order.CancellationReason, "Отменено клиентом во время поиска", StringComparison.Ordinal);
+
     private static CustomerOrderCardViewModel Build(
         Order order,
         string? driverName,
@@ -124,7 +130,8 @@ public sealed class CustomerOrderPresentationService
             CanRate = canRate,
             IsRated = order.CustomerRating is not null,
             IsCompleted = order.Status == OrderStatus.Completed,
-            IsCancelled = order.Status == OrderStatus.Cancelled
+            IsCancelled = order.Status == OrderStatus.Cancelled,
+            CanRepeat = IsRepeatable(order)
         };
     }
 }

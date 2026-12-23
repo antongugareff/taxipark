@@ -6,16 +6,12 @@
     --app-ink: #18202a;
 }
 
-html, body.map-app {
-    height: 100%;
+body.map-app {
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
     background: #e9eef3;
-}
-
-body.map-app {
-    margin-bottom: 0;
     color: var(--app-ink);
 }
 
@@ -101,6 +97,7 @@ body.map-app {
     border-radius: 22px 22px 0 0;
     box-shadow: 0 -10px 34px rgba(24, 32, 42, 0.2);
     padding-bottom: env(safe-area-inset-bottom);
+    overflow: hidden;
 }
 
 .map-sheet--active {
@@ -122,6 +119,35 @@ body.map-app {
     border-radius: 999px;
     background: #d7dce2;
     margin: 9px auto 4px;
+}
+
+.sheet-drag-handle {
+    display: flex;
+    flex: 0 0 48px;
+    width: 100%;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: grab;
+    touch-action: none;
+}
+
+.sheet-drag-handle:active {
+    cursor: grabbing;
+}
+
+.sheet-drag-handle .sheet-handle {
+    margin: 0;
+    pointer-events: none;
+}
+
+.sheet-drag-handle:focus-visible {
+    outline: 3px solid #0d6efd;
+    outline-offset: -3px;
 }
 
 .sheet-header {
@@ -149,6 +175,8 @@ body.map-app {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: 4px 18px 8px;
 }
 
@@ -422,9 +450,12 @@ body.map-app {
     top: calc(env(safe-area-inset-top) + 62px);
     left: 50%;
     transform: translate(-50%, -8px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
     max-width: calc(100vw - 32px);
     border-radius: 999px;
-    padding: 10px 18px;
+    padding: 10px 12px 10px 18px;
     background: rgba(24, 32, 42, 0.92);
     color: #fff;
     font-size: 0.95rem;
@@ -436,7 +467,27 @@ body.map-app {
 
 .status-toast.is-visible {
     opacity: 1;
+    pointer-events: auto;
     transform: translate(-50%, 0);
+}
+
+.status-toast__close {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.status-toast__close:hover {
+    background: rgba(255, 255, 255, 0.28);
 }
 
 .driver-box {
@@ -698,6 +749,14 @@ body.map-app {
     border-radius: 18px 18px 0 0;
 }
 
+.map-sheet--create.is-collapsed > form {
+    display: none;
+}
+
+.map-sheet--create.is-expanded {
+    padding-top: calc(env(safe-area-inset-top) + 56px);
+}
+
 .map-sheet--create .order-sheet__scroll {
     padding-top: 2px;
     padding-bottom: 6px;
@@ -787,7 +846,7 @@ body.map-app {
     position: absolute;
     left: 12px;
     right: 12px;
-    bottom: calc(30dvh + 12px);
+    bottom: calc(var(--create-sheet-height, 30dvh) + 12px);
     z-index: 620;
     display: flex;
     align-items: flex-start;

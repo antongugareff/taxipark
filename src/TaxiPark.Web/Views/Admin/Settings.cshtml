@@ -1,6 +1,17 @@
 @model AdminSettingsViewModel
 @{
     ViewData["Title"] = "Настройки системы";
+    var numericKeys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        SettingsKeys.WaitFreeMinutes, SettingsKeys.WaitPaidMinutes, SettingsKeys.WaitInitialPercent,
+        SettingsKeys.WaitStepPercent, SettingsKeys.WaitMaxPercent, SettingsKeys.CancelDistanceThresholdPercent,
+        SettingsKeys.CancelFeePercent, SettingsKeys.BoostStep, SettingsKeys.BoostMaxPercent,
+        SettingsKeys.OfferSeconds, SettingsKeys.NoDriverWaitMinutes, SettingsKeys.AutoCancelMinutes,
+        SettingsKeys.FreezeHours, SettingsKeys.TicketHours, SettingsKeys.DriverFineLateCancel,
+        SettingsKeys.DriverFineNoShow, SettingsKeys.DriverFineAbort, SettingsKeys.OfferPositionMaxAgeSeconds,
+        SettingsKeys.PayoutMin, SettingsKeys.PayoutMax, SettingsKeys.PayoutIntervalMinutes,
+        SettingsKeys.PaymentTimeoutMinutes, SettingsKeys.AverageSpeedKmh
+    };
 }
 
 <div class="app-page-head">
@@ -10,7 +21,7 @@
     <a class="btn btn-outline-secondary" asp-action="Index">Назад</a>
 </div>
 
-<form asp-action="SaveSettings" method="post">
+<form asp-action="SaveSettings" method="post" data-client-validate>
     <div class="card border-0 shadow-sm">
         <div class="card-body">
             <div class="settings-grid">
@@ -24,11 +35,20 @@
 
                         @if (setting.Key == SettingsKeys.CityBoundaryGeoJson)
                         {
-                            <textarea id="setting-@setting.Key" name="values[@setting.Key]" class="form-control font-monospace" rows="6">@setting.Value</textarea>
+                            <textarea id="setting-@setting.Key" name="values[@setting.Key]" class="form-control font-monospace" rows="6"
+                                      data-validate-json>@setting.Value</textarea>
                         }
                         else
                         {
-                            <input id="setting-@setting.Key" name="values[@setting.Key]" value="@setting.Value" class="form-control" />
+                            @if (numericKeys.Contains(setting.Key))
+                            {
+                                <input id="setting-@setting.Key" name="values[@setting.Key]" value="@setting.Value"
+                                       class="form-control" type="number" step="any" required />
+                            }
+                            else
+                            {
+                                <input id="setting-@setting.Key" name="values[@setting.Key]" value="@setting.Value" class="form-control" />
+                            }
                         }
                     </div>
                 }

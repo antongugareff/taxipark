@@ -1,0 +1,131 @@
+@model CustomerDashboardViewModel
+@using System.Globalization
+@{
+    var active = Model.ActiveOrder!;
+    var boostMax = FinancialRules.CalculateBoostMax(active.Order.BasePrice, active.Order.BoostStep, active.Order.BoostMaxPercent);
+    var boostStep = Math.Max(0.01m, active.Order.BoostStep);
+}
+
+        <section class="map-sheet map-sheet--active" id="active-order-sheet" aria-label="Активный заказ">
+            <div class="sheet-handle"></div>
+            <div class="order-sheet__scroll">
+                <div class="sheet-header">
+                    <div>
+                        <h1 class="sheet-title">Активный заказ</h1>
+                    </div>
+                    <a class="small text-decoration-none" asp-action="Details" asp-route-id="@active.Order.Id">Подробнее</a>
+                </div>
+
+                @if (active.Order.Status == OrderStatus.Searching && !Model.HasOnlineDrivers)
+                {
+                    <div class="sheet-notice">Сейчас на линии нет водителей. Заказ ждёт; как только водитель появится, он получит предложение.</div>
+                }
+
+                @if (active.Order.Status == OrderStatus.Searching && active.SearchDeadlineAtUtc is not null)
+                {
+                    <div class="search-timer" id="search-timer" data-search-deadline="@active.SearchDeadlineAtUtc.Value.ToString("O")">До автоотмены: …</div>
+                }
+
+                @if (active.Order.Status == OrderStatus.Searching && active.WaitForDriverUntilUtc is not null && active.WaitForDriverUntilUtc > DateTimeOffset.UtcNow)
+                {
+                    <div class="d-none" data-wait-driver-until="@active.WaitForDriverUntilUtc.Value.ToString("O")"></div>
+                }
+
+                <div class="order-facts">
+                    <span class="summary-item" title="Стоимость">
+                        <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="M9.2 8.5h4.2a2.3 2.3 0 0 1 0 4.6H9.2m0 0h6.2M9.2 8.5v7"></path>
+                        </svg>
+                        <span>@active.Order.TotalPrice.ToString("0.00") ₽</span>
+                    </span>
+                    <span class="summary-item" title="Примерное время в пути">
+                        <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="M12 7v5l3.4 2"></path>
+                        </svg>
+                        <span>@active.Order.EstimatedDurationMinutes мин</span>
+                    </span>
+                    <span class="summary-item" title="Расстояние">
+                        <svg class="summary-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path d="M7.2 20 5 4m11.8 16L19 4M9.1 8.2h5.8M8.4 12.1h7.2M7.7 16h8.6"></path>
+                        </svg>
+                        <span>@active.Order.EstimatedDistanceMeters.FormatMeters()</span>
+                    </span>
+                </div>
+
+                @if (active.Order.AssignedDriver is not null)
+                {
+                    <div class="driver-box">
+                        <div class="driver-box__title">
+                            <span>@(active.DriverCarModel ?? "Автомобиль")</span>
+                            <span class="fw-normal text-muted">@active.DriverPlate</span>
+                        </div>
+                    </div>
+                    <div class="driver-box">
+                        <div class="driver-box__title">
+                            <span>@(active.DriverName ?? "Водитель")</span>
+                            <span class="driver-rating" title="Средний рейтинг водителя">
+                                <span class="driver-rating__star">★</span>
+                                @(active.DriverRating?.ToString("0.0") ?? "—")
+                            </span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(active.DriverPhone))
+                        {
+                            <div class="driver-box__meta">@active.DriverPhone</div>
+                        }
+                    </div>
+                }
+
+                <div class="active-status @(active.Order.Status == OrderStatus.Arrived ? "active-status--waiting" : null)">
+                    @active.StatusText
+                    @if (active.Order.Status == OrderStatus.Arrived)
+                    {
+                        <div class="wait-timer" data-wait-timer
+                             data-free-until="@active.Order.WaitFreeUntilUtc?.ToString("O")"
+                             data-paid-until="@active.Order.WaitPaidUntilUtc?.ToString("O")">Бесплатное ожидание: …</div>
+                    }
+                </div>
+
+                <div class="sheet-actions">
+                    @if (active.CanPay)
+                    {
+                        <form asp-action="Pay" asp-route-id="@active.Order.Id" method="post">
+                            <button type="submit" class="btn btn-success">Оплатить</button>
+                        </form>
+                    }
+                    @if (active.CanCancel)
+                    {
+                        <form asp-action="Cancel" asp-route-id="@active.Order.Id" method="post" onsubmit="return confirm('Отменить заказ?');">
+                            <button type="submit" class="btn btn-outline-danger">Отменить заказ</button>
+                        </form>
+                    }
+                    <a class="btn btn-outline-primary" asp-action="Details" asp-route-id="@active.Order.Id">Подробнее</a>
+                </div>
+
+                @if (active.CanBoost)
+                {
+                    <div class="sheet-notice sheet-notice--prompt">
+                        @(Model.HasOnlineDrivers
+                            ? "Пока не удалось найти водителя. Можно увеличить надбавку или отменить заказ."
+                            : "Водителей на линии нет. Можно увеличить надбавку или отменить заказ.")
+                    </div>
+                }
+
+                @if (active.CanBoost && boostMax > 0m)
+                {
+                    <form class="boost-inline" asp-action="Boost" asp-route-id="@active.Order.Id" method="post">
+                        <div class="flex-grow-1">
+                            <label class="map-form-label" for="active-boost">Увеличить надбавку</label>
+                            <select id="active-boost" name="increment" class="form-select">
+                                @for (var value = boostStep; value <= boostMax + 0.001m; value += boostStep)
+                                {
+                                    <option value="@value.ToString(CultureInfo.InvariantCulture)">+@value.ToString("0") ₽</option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-outline-success">Увеличить</button>
+                    </form>
+                }
+            </div>
+        </section>

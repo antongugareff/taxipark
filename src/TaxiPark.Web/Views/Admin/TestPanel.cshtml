@@ -55,11 +55,11 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5 mb-3">Симуляция движения</h2>
-                <form asp-action="StartSimulation" method="post">
+                <form asp-action="StartSimulation" method="post" data-client-validate>
                     <div class="row g-3">
                         <div class="col-md-12">
                             <label class="form-label">Водитель</label>
-                            <select name="DriverId" class="form-select">
+                            <select name="DriverId" class="form-select" required>
                                 @foreach (var driver in Model.Drivers)
                                 {
                                     <option value="@driver.DriverId" selected="@(driver.DriverId == Model.Simulation.DriverId)">
@@ -70,27 +70,27 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Широта старта</label>
-                            <input name="StartLatitude" class="form-control" value="@Model.Simulation.StartLatitude" step="0.000001" />
+                            <input name="StartLatitude" class="form-control" value="@Model.Simulation.StartLatitude" type="number" min="-90" max="90" step="0.000001" required />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Долгота старта</label>
-                            <input name="StartLongitude" class="form-control" value="@Model.Simulation.StartLongitude" step="0.000001" />
+                            <input name="StartLongitude" class="form-control" value="@Model.Simulation.StartLongitude" type="number" min="-180" max="180" step="0.000001" required />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Широта финиша</label>
-                            <input name="EndLatitude" class="form-control" value="@Model.Simulation.EndLatitude" step="0.000001" />
+                            <input name="EndLatitude" class="form-control" value="@Model.Simulation.EndLatitude" type="number" min="-90" max="90" step="0.000001" required />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Долгота финиша</label>
-                            <input name="EndLongitude" class="form-control" value="@Model.Simulation.EndLongitude" step="0.000001" />
+                            <input name="EndLongitude" class="form-control" value="@Model.Simulation.EndLongitude" type="number" min="-180" max="180" step="0.000001" required />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Скорость, км/ч</label>
-                            <input name="SpeedKmh" class="form-control" value="@Model.Simulation.SpeedKmh" step="1" />
+                            <input name="SpeedKmh" class="form-control" value="@Model.Simulation.SpeedKmh" type="number" min="1" max="150" step="1" required />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Интервал, сек</label>
-                            <input name="IntervalSeconds" class="form-control" value="@Model.Simulation.IntervalSeconds" step="1" />
+                            <input name="IntervalSeconds" class="form-control" value="@Model.Simulation.IntervalSeconds" type="number" min="1" max="30" step="1" required />
                         </div>
                     </div>
                     <button type="submit" class="btn btn-primary mt-3">Запустить симуляцию</button>
@@ -112,22 +112,22 @@
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
         <h2 class="h5 mb-3">Сравнение методов расстояния</h2>
-        <form asp-action="Calculate" method="post" class="row g-3 align-items-end">
+        <form asp-action="Calculate" method="post" class="row g-3 align-items-end" data-client-validate>
             <div class="col-md-3">
                 <label class="form-label">От: широта</label>
-                <input name="FromLatitude" class="form-control" value="@Model.Calculator.FromLatitude" step="0.000001" />
+                <input name="FromLatitude" class="form-control" value="@Model.Calculator.FromLatitude" type="number" min="-90" max="90" step="0.000001" required />
             </div>
             <div class="col-md-3">
                 <label class="form-label">От: долгота</label>
-                <input name="FromLongitude" class="form-control" value="@Model.Calculator.FromLongitude" step="0.000001" />
+                <input name="FromLongitude" class="form-control" value="@Model.Calculator.FromLongitude" type="number" min="-180" max="180" step="0.000001" required />
             </div>
             <div class="col-md-3">
                 <label class="form-label">До: широта</label>
-                <input name="ToLatitude" class="form-control" value="@Model.Calculator.ToLatitude" step="0.000001" />
+                <input name="ToLatitude" class="form-control" value="@Model.Calculator.ToLatitude" type="number" min="-90" max="90" step="0.000001" required />
             </div>
             <div class="col-md-3">
                 <label class="form-label">До: долгота</label>
-                <input name="ToLongitude" class="form-control" value="@Model.Calculator.ToLongitude" step="0.000001" />
+                <input name="ToLongitude" class="form-control" value="@Model.Calculator.ToLongitude" type="number" min="-180" max="180" step="0.000001" required />
             </div>
             <div class="col-12">
                 <button type="submit" class="btn btn-outline-primary">Рассчитать</button>

@@ -128,11 +128,19 @@
     }
 
     const sheetElement = document.getElementById('order-sheet');
+    const sheetHandle = document.getElementById('sheet-drag-handle');
+    const mapScreen = sheetElement ? sheetElement.closest('.map-screen') : null;
+    let sheetState = 'normal';
+    let lastRoutePoints = [];
+    let isDraggingSheet = false;
+    let suppressSheetClick = false;
 
     function fitRoute(points) {
         if (!sheetElement || points.length === 0) {
             return;
         }
+
+        lastRoutePoints = points.map(function (point) { return [point[0], point[1]]; });
 
         const size = map.getSize();
         const topbar = document.querySelector('.map-topbar');
@@ -151,6 +159,189 @@
             paddingBottomRight: [sidePadding, bottomPadding]
         });
     }
+
+    function getSheetBottomInset() {
+        return parseFloat(window.getComputedStyle(sheetElement).paddingBottom) || 0;
+    }
+
+    function getSheetAnchors() {
+        const viewportHeight = window.innerHeight;
+        const bottomInset = getSheetBottomInset();
+        return [
+            { name: 'collapsed', height: 56 + bottomInset },
+            { name: 'normal', height: viewportHeight * 0.3 },
+            { name: 'expanded', height: viewportHeight }
+        ];
+    }
+
+    const mapHandlers = [map.dragging, map.scrollWheelZoom, map.touchZoom, map.doubleClickZoom, map.boxZoom, map.keyboard];
+
+    function setMapInteraction(enabled) {
+        mapHandlers.forEach(function (handler) {
+            if (!handler) {
+                return;
+            }
+            if (enabled) {
+                handler.enable();
+            } else {
+                handler.disable();
+            }
+        });
+    }
+
+    function updateSheetAria() {
+        if (sheetHandle) {
+            sheetHandle.setAttribute('aria-expanded', sheetState === 'expanded' ? 'true' : 'false');
+        }
+    }
+
+    function setSheetState(state, refit) {
+        const anchors = getSheetAnchors();
+        const anchor = anchors.find(function (item) { return item.name === state; }) || anchors[1];
+        sheetState = state;
+        sheetElement.classList.toggle('is-collapsed', state === 'collapsed');
+        sheetElement.classList.toggle('is-expanded', state === 'expanded');
+        sheetElement.style.maxHeight = 'none';
+        sheetElement.style.height = anchor.height + 'px';
+        if (mapScreen) {
+            mapScreen.style.setProperty('--create-sheet-height', anchor.height + 'px');
+        }
+
+        setMapInteraction(state !== 'expanded');
+        updateSheetAria();
+        if (refit && state !== 'expanded' && lastRoutePoints.length > 1) {
+            fitRoute(lastRoutePoints);
+        }
+    }
+
+    function nearestAnchor(height) {
+        return getSheetAnchors().reduce(function (best, candidate) {
+            return Math.abs(candidate.height - height) < Math.abs(best.height - height) ? candidate : best;
+        });
+    }
+
+    function snapAfterDrag(height, velocity) {
+        const anchors = getSheetAnchors();
+        let target = nearestAnchor(height);
+        if (Math.abs(velocity) >= 0.35) {
+            const currentIndex = anchors.findIndex(function (item) { return item.name === target.name; });
+            const direction = velocity > 0 ? 1 : -1;
+            const nextIndex = Math.max(0, Math.min(anchors.length - 1, currentIndex + direction));
+            target = anchors[nextIndex];
+        }
+        setSheetState(target.name, true);
+    }
+
+    function cycleSheetState() {
+        const order = ['normal', 'expanded', 'collapsed'];
+        const index = order.indexOf(sheetState);
+        setSheetState(order[(index + 1) % order.length], true);
+    }
+
+    if (sheetHandle) {
+        sheetHandle.addEventListener('click', function (event) {
+            event.preventDefault();
+            if (suppressSheetClick) {
+                suppressSheetClick = false;
+                return;
+            }
+            cycleSheetState();
+        });
+
+        let dragStartY = 0;
+        let dragStartHeight = 0;
+        let dragStartTime = 0;
+        let lastY = 0;
+        let lastTime = 0;
+        let dragMoved = false;
+        let activePointer = null;
+
+        sheetHandle.addEventListener('pointerdown', function (event) {
+            if (event.pointerType === 'mouse' && event.button !== 0) {
+                return;
+            }
+
+            activePointer = event.pointerId;
+            dragStartY = event.clientY;
+            lastY = event.clientY;
+            dragStartHeight = sheetElement.getBoundingClientRect().height;
+            dragStartTime = performance.now();
+            lastTime = dragStartTime;
+            dragMoved = false;
+            try {
+                sheetHandle.setPointerCapture(event.pointerId);
+            } catch (error) {
+                // Pointer capture is optional; the gesture still works without it.
+            }
+        });
+
+        sheetHandle.addEventListener('pointermove', function (event) {
+            if (activePointer !== event.pointerId) {
+                return;
+            }
+
+            const delta = dragStartY - event.clientY;
+            if (Math.abs(delta) > 5) {
+                dragMoved = true;
+            }
+            lastY = event.clientY;
+            lastTime = performance.now();
+            if (!dragMoved) {
+                return;
+            }
+
+            event.preventDefault();
+            isDraggingSheet = true;
+            setMapInteraction(false);
+            const anchors = getSheetAnchors();
+            const minHeight = anchors[0].height;
+            const maxHeight = anchors[2].height;
+            const height = Math.max(minHeight, Math.min(maxHeight, dragStartHeight + delta));
+            sheetElement.style.height = height + 'px';
+            sheetElement.style.maxHeight = 'none';
+            sheetElement.classList.toggle('is-collapsed', height <= minHeight + 2);
+            sheetElement.classList.toggle('is-expanded', height >= maxHeight - 64);
+            if (mapScreen) {
+                mapScreen.style.setProperty('--create-sheet-height', height + 'px');
+            }
+        });
+
+        function finishDrag(event) {
+            if (activePointer !== event.pointerId) {
+                return;
+            }
+
+            const height = sheetElement.getBoundingClientRect().height;
+            const elapsed = Math.max(1, lastTime - dragStartTime);
+            const velocity = (dragStartY - lastY) / elapsed;
+            activePointer = null;
+            try {
+                sheetHandle.releasePointerCapture(event.pointerId);
+            } catch (error) {
+                // Ignore release failures.
+            }
+
+            if (!dragMoved) {
+                isDraggingSheet = false;
+                return;
+            }
+
+            suppressSheetClick = true;
+            window.setTimeout(function () { suppressSheetClick = false; }, 350);
+            isDraggingSheet = false;
+            snapAfterDrag(height, velocity);
+        }
+
+        sheetHandle.addEventListener('pointerup', finishDrag);
+        sheetHandle.addEventListener('pointercancel', finishDrag);
+    }
+
+    window.addEventListener('resize', function () {
+        if (!sheetElement || isDraggingSheet) {
+            return;
+        }
+        setSheetState(sheetState, sheetState !== 'expanded');
+    });
 
     function setTarget(target) {
         if (target !== 'pickup' && target !== 'dropoff') {
@@ -520,6 +711,10 @@
     onAddressInput('dropoff');
 
     map.on('click', async function (event) {
+        if (sheetState !== 'normal' || isDraggingSheet) {
+            return;
+        }
+
         const target = activeTarget;
         const input = inputs[target];
         if (!input) {
@@ -590,6 +785,9 @@
         upsertMarker('dropoff');
     }
     updateRoute();
+    if (sheetElement) {
+        setSheetState('normal', false);
+    }
 
     if (isPointReady('pickup') && isPointReady('dropoff')) {
         requestPreview();

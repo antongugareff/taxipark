@@ -143,6 +143,12 @@ public sealed class TicketController : Controller
             return NotFound();
         }
 
+        if (string.IsNullOrWhiteSpace(body) || body.Length > 2000)
+        {
+            TempData["Error"] = "Введите сообщение (до 2000 символов).";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         await _tickets.AddMessageAsync(id, user.Id, false, body);
         return RedirectToAction(nameof(Details), new { id });
     }
