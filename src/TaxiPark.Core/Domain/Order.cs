@@ -65,6 +65,8 @@ public sealed class Order
     public decimal BoostMaxPercent { get; set; }
     public decimal CancelDistanceThresholdPercent { get; set; }
     public decimal CancelFeePercent { get; set; }
+    public decimal DriverSharePercent { get; set; } = 90m;
+    public decimal AcquiringFeePercent { get; set; }
 
     public DateTimeOffset? CancelledAtUtc { get; set; }
     public string? CancellationReason { get; set; }
@@ -85,4 +87,5 @@ public sealed class Order
     public ICollection<Charge> Charges { get; set; } = new List<Charge>();
     public ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
     public ICollection<Refund> Refunds { get; set; } = new List<Refund>();
+    public ICollection<Receipt> Receipts { get; set; } = new List<Receipt>();
 }

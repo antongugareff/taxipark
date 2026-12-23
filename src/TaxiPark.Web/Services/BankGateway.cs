@@ -7,6 +7,8 @@ public interface IBankGateway
 {
     Task<BankPaymentInfo> CreatePaymentAsync(Guid orderId, decimal amount, string returnUrl, string? webhookUrl, CancellationToken cancellationToken = default);
     Task<BankPaymentInfo> GetPaymentAsync(string paymentId, CancellationToken cancellationToken = default);
+    Task<BankPaymentInfo> CapturePaymentAsync(string paymentId, decimal amount, CancellationToken cancellationToken = default);
+    Task<BankPaymentInfo> VoidPaymentAsync(string paymentId, CancellationToken cancellationToken = default);
     Task<BankChargeInfo> ChargeCardAsync(string cardToken, decimal amount, string reference, CancellationToken cancellationToken = default);
     Task<BankRefundInfo> RefundCardAsync(string cardToken, decimal amount, string reference, CancellationToken cancellationToken = default);
     Task<BankPayoutInfo> PayoutAsync(Guid driverId, string? driverEmail, decimal amount, string method, string destination, string reference, CancellationToken cancellationToken = default);
@@ -49,6 +51,31 @@ public sealed class HttpBankGateway : IBankGateway
     public async Task<BankPaymentInfo> GetPaymentAsync(string paymentId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetAsync($"api/payments/{Uri.EscapeDataString(paymentId)}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<BankPaymentInfo>(JsonOptions, cancellationToken))!;
+    }
+
+    public async Task<BankPaymentInfo> CapturePaymentAsync(
+        string paymentId,
+        decimal amount,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PostAsJsonAsync(
+            $"api/payments/{Uri.EscapeDataString(paymentId)}/capture",
+            new { amount },
+            cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<BankPaymentInfo>(JsonOptions, cancellationToken))!;
+    }
+
+    public async Task<BankPaymentInfo> VoidPaymentAsync(
+        string paymentId,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PostAsync(
+            $"api/payments/{Uri.EscapeDataString(paymentId)}/void",
+            content: null,
+            cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
         return (await response.Content.ReadFromJsonAsync<BankPaymentInfo>(JsonOptions, cancellationToken))!;
     }
@@ -131,7 +158,8 @@ public sealed record BankPaymentInfo(
     string Status,
     string? PayUrl,
     string? CardToken,
-    string? CardMask);
+    string? CardMask,
+    decimal CapturedAmount);
 
 public sealed record BankChargeInfo(string Id, string Status);
 

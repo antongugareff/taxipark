@@ -221,7 +221,8 @@ public static class DbInitializer
             (LedgerAccountCodes.Escrow, "Escrow клиентских средств"),
             (LedgerAccountCodes.ChargeClearing, "Замороженные удержания"),
             (LedgerAccountCodes.OrganizationRevenue, "Выручка организации"),
-            (LedgerAccountCodes.PayoutClearing, "Выплаты в обработке")
+            (LedgerAccountCodes.PayoutClearing, "Выплаты в обработке"),
+            (LedgerAccountCodes.PspFee, "Комиссия эквайринга")
         };
 
         var existing = await db.LedgerAccounts.Select(account => account.Code).ToListAsync();

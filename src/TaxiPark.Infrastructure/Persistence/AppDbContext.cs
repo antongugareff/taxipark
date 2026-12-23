@@ -22,6 +22,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<DriverOffer> DriverOffers => Set<DriverOffer>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<ProviderEvent> ProviderEvents => Set<ProviderEvent>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<Charge> Charges => Set<Charge>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
@@ -151,6 +153,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(order => order.BoostMaxPercent).HasPrecision(5, 2).IsRequired();
             entity.Property(order => order.CancelDistanceThresholdPercent).HasPrecision(5, 2).IsRequired();
             entity.Property(order => order.CancelFeePercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.DriverSharePercent).HasPrecision(5, 2).IsRequired();
+            entity.Property(order => order.AcquiringFeePercent).HasPrecision(5, 2).IsRequired();
             entity.Property(order => order.CreatedAtUtc).IsRequired();
 
             entity.HasIndex(order => order.Status);
@@ -293,6 +297,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(payment => payment.Purpose).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.Property(payment => payment.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.Property(payment => payment.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(payment => payment.AuthorizedAmount).HasPrecision(12, 2).IsRequired();
+            entity.Property(payment => payment.CapturedAmount).HasPrecision(12, 2).IsRequired();
             entity.Property(payment => payment.RefundedAmount).HasPrecision(12, 2).IsRequired();
             entity.Property(payment => payment.Provider).HasMaxLength(100).IsRequired();
             entity.Property(payment => payment.ProviderPaymentId).HasMaxLength(200);
@@ -314,6 +320,37 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                 .WithMany()
                 .HasForeignKey(payment => payment.CustomerUserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProviderEvent>(entity =>
+        {
+            entity.ToTable("provider_events");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.Provider).HasMaxLength(100).IsRequired();
+            entity.Property(item => item.EventType).HasMaxLength(100).IsRequired();
+            entity.Property(item => item.PaymentProviderId).HasMaxLength(200);
+            entity.Property(item => item.Error).HasMaxLength(1000);
+            entity.HasIndex(item => item.PaymentProviderId);
+            entity.HasIndex(item => item.ReceivedAtUtc);
+        });
+
+        modelBuilder.Entity<Receipt>(entity =>
+        {
+            entity.ToTable("receipts");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Kind).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(item => item.Number).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.Amount).HasPrecision(12, 2).IsRequired();
+            entity.Property(item => item.Description).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.FiscalId).HasMaxLength(200);
+            entity.HasIndex(item => item.OrderId);
+            entity.HasIndex(item => item.PaymentId);
+            entity.HasIndex(item => item.RefundId);
+            entity.HasOne(item => item.Order)
+                .WithMany(order => order.Receipts)
+                .HasForeignKey(item => item.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Refund>(entity =>

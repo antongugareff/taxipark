@@ -89,7 +89,9 @@ public sealed class SettingsService
             BoostMaxPercent: await GetDecimalAsync(SettingsKeys.BoostMaxPercent),
             CancelDistanceThresholdPercent: await GetDecimalAsync(SettingsKeys.CancelDistanceThresholdPercent),
             CancelFeePercent: await GetDecimalAsync(SettingsKeys.CancelFeePercent),
-            AverageSpeedKmh: await GetIntAsync(SettingsKeys.AverageSpeedKmh));
+            AverageSpeedKmh: await GetIntAsync(SettingsKeys.AverageSpeedKmh),
+            DriverSharePercent: await GetDecimalAsync(SettingsKeys.DriverSharePercent),
+            AcquiringFeePercent: await GetDecimalAsync(SettingsKeys.AcquiringFeePercent));
 
     public async Task<FinePolicySnapshot> GetFinePolicyAsync()
         => new(
@@ -111,7 +113,9 @@ public sealed record OrderPolicySnapshot(
     decimal BoostMaxPercent,
     decimal CancelDistanceThresholdPercent,
     decimal CancelFeePercent,
-    int AverageSpeedKmh);
+    int AverageSpeedKmh,
+    decimal DriverSharePercent,
+    decimal AcquiringFeePercent);
 
 public sealed record FinePolicySnapshot(
     decimal LateCancel,

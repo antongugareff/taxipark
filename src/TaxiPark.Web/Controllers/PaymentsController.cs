@@ -2,9 +2,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TaxiPark.Core.Domain;
 using TaxiPark.Core.Security;
 using TaxiPark.Infrastructure.Identity;
+using TaxiPark.Infrastructure.Persistence;
 using TaxiPark.Web.Services;
 
 namespace TaxiPark.Web.Controllers;
@@ -14,15 +16,18 @@ public sealed class PaymentsController : Controller
     private readonly PaymentService _payments;
     private readonly UserManager<ApplicationUser> _users;
     private readonly IConfiguration _configuration;
+    private readonly AppDbContext _db;
 
     public PaymentsController(
         PaymentService payments,
         UserManager<ApplicationUser> users,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        AppDbContext db)
     {
         _payments = payments;
         _users = users;
         _configuration = configuration;
+        _db = db;
     }
 
     [HttpGet]
@@ -88,6 +93,9 @@ public sealed class PaymentsController : Controller
         }
 
         using var document = JsonDocument.Parse(body);
+        var eventId = document.RootElement.TryGetProperty("eventId", out var eventProperty)
+            ? eventProperty.GetString()
+            : null;
         var paymentId = document.RootElement.TryGetProperty("paymentId", out var paymentProperty)
             ? paymentProperty.GetString()
             : null;
@@ -95,12 +103,43 @@ public sealed class PaymentsController : Controller
             ? statusProperty.GetString()
             : null;
 
-        if (string.IsNullOrWhiteSpace(paymentId) || !string.Equals(status, "Paid", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            return BadRequest(new { error = "eventId is required" });
+        }
+
+        if (await _db.ProviderEvents.AnyAsync(item => item.Id == eventId))
         {
             return Ok();
         }
 
-        await _payments.CompletePaymentByProviderIdAsync(paymentId);
+        var providerEvent = new ProviderEvent
+        {
+            Id = eventId,
+            EventType = status ?? "unknown",
+            PaymentProviderId = paymentId,
+            PayloadJson = body
+        };
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(paymentId) &&
+                string.Equals(status, "Authorized", StringComparison.OrdinalIgnoreCase))
+            {
+                await _payments.CompletePaymentByProviderIdAsync(paymentId);
+            }
+
+            providerEvent.ProcessedAtUtc = DateTimeOffset.UtcNow;
+            _db.ProviderEvents.Add(providerEvent);
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // A duplicate webhook can race with the first delivery; the event id
+            // is the idempotency key, so the duplicate is harmless.
+            _db.Entry(providerEvent).State = EntityState.Detached;
+        }
+
         return Ok();
     }
 }

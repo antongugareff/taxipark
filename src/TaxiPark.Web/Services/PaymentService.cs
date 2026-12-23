@@ -70,7 +70,8 @@ public sealed class PaymentService
             .FirstOrDefaultAsync(item => item.Id == paymentId)
             ?? throw new InvalidOperationException("Платёж не найден.");
 
-        if (payment.Status is PaymentStatus.Held or PaymentStatus.Settled or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
+        if (payment.Status is PaymentStatus.Authorized or PaymentStatus.Captured or PaymentStatus.PartiallyCaptured
+            or PaymentStatus.Voided or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
         {
             return payment;
         }
@@ -81,7 +82,7 @@ public sealed class PaymentService
         }
 
         var bankPayment = await _bank.GetPaymentAsync(payment.ProviderPaymentId);
-        if (!string.Equals(bankPayment.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(bankPayment.Status, "Authorized", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -95,28 +96,14 @@ public sealed class PaymentService
             (order.Status != OrderStatus.Searching || order.BoostAmount + payment.Amount > maxBoost));
         if (cannotApply)
         {
-            if (!string.IsNullOrWhiteSpace(bankPayment.CardToken))
-            {
-                await _bank.RefundCardAsync(
-                    bankPayment.CardToken,
-                    payment.Amount,
-                    $"unapplied-payment:{payment.Id:N}");
-            }
-
-            payment.Status = PaymentStatus.Refunded;
-            payment.RefundedAmount = payment.Amount;
+            await _bank.VoidPaymentAsync(payment.ProviderPaymentId);
+            payment.Status = PaymentStatus.Voided;
+            payment.AuthorizedAmount = payment.Amount;
+            payment.AuthorizedAtUtc = now;
+            payment.VoidedAtUtc = now;
             payment.CardToken = bankPayment.CardToken;
             payment.CardMask = bankPayment.CardMask;
-            payment.CompletedAtUtc = now;
-            payment.FailureReason = "Платёж не может быть применён к заказу и возвращён.";
-            _db.Refunds.Add(new Refund
-            {
-                OrderId = order.Id,
-                CustomerUserId = payment.CustomerUserId,
-                Amount = payment.Amount,
-                Reason = "Платёж не может быть применён",
-                CreatedAtUtc = now
-            });
+            payment.FailureReason = "Платёж не может быть применён к заказу и освобождён.";
             await _db.SaveChangesAsync();
             return payment;
         }
@@ -130,20 +117,13 @@ public sealed class PaymentService
 
         payment.CardToken = bankPayment.CardToken ?? customer?.BankCardToken;
         payment.CardMask = bankPayment.CardMask ?? customer?.BankCardMask;
-        payment.CompletedAtUtc = now;
+        payment.AuthorizedAmount = payment.Amount;
+        payment.AuthorizedAtUtc = now;
+        payment.Status = PaymentStatus.Authorized;
 
         switch (payment.Purpose)
         {
             case PaymentPurpose.Order:
-                payment.Status = PaymentStatus.Held;
-                await _ledger.PostAsync(
-                    "payment",
-                    payment.Id,
-                    $"Оплата заказа {order.Id:N}",
-                    $"payment:{payment.Id:N}:hold",
-                    new LedgerLeg(LedgerAccountCodes.BankClearing, payment.Amount, 0m, "Банковский клиринг", null, order.Id),
-                    new LedgerLeg(LedgerAccountCodes.Escrow, 0m, payment.Amount, "Escrow клиентских средств", null, order.Id));
-
                 if (order.Status == OrderStatus.AwaitingPayment)
                 {
                     order.Status = OrderStatus.Searching;
@@ -157,22 +137,13 @@ public sealed class PaymentService
                         Status = OrderStatus.Searching,
                         ChangedAtUtc = now,
                         ChangedByUserId = payment.CustomerUserId,
-                        Comment = "Заказ оплачен, начат поиск водителя"
+                        Comment = "Средства авторизованы, начат поиск водителя"
                     });
                 }
 
                 break;
 
             case PaymentPurpose.Boost:
-                payment.Status = PaymentStatus.Held;
-                await _ledger.PostAsync(
-                    "payment",
-                    payment.Id,
-                    $"Надбавка к заказу {order.Id:N}",
-                    $"payment:{payment.Id:N}:boost",
-                    new LedgerLeg(LedgerAccountCodes.BankClearing, payment.Amount, 0m, "Банковский клиринг", null, order.Id),
-                    new LedgerLeg(LedgerAccountCodes.Escrow, 0m, payment.Amount, "Escrow клиентских средств", null, order.Id));
-
                 order.BoostAmount += payment.Amount;
                 order.TotalPrice += payment.Amount;
                 order.OfferRound++;
@@ -181,12 +152,147 @@ public sealed class PaymentService
                 break;
 
             default:
-                payment.Status = PaymentStatus.Settled;
+                payment.Status = PaymentStatus.Captured;
+                payment.CapturedAmount = payment.Amount;
+                payment.CapturedAtUtc = now;
                 break;
         }
 
         await _db.SaveChangesAsync();
         return payment;
+    }
+
+    public async Task<decimal> CaptureOrderPaymentsAsync(Guid orderId)
+    {
+        var payments = await _db.Payments
+            .Where(payment => payment.OrderId == orderId &&
+                (payment.Purpose == PaymentPurpose.Order || payment.Purpose == PaymentPurpose.Boost) &&
+                payment.Status == PaymentStatus.Authorized)
+            .ToListAsync();
+        payments = payments.OrderByDescending(payment => payment.CreatedAtUtc).ToList();
+
+        var capturedTotal = 0m;
+        foreach (var payment in payments)
+        {
+            var amount = FinancialRules.RoundMoney(payment.Amount - payment.CapturedAmount);
+            if (amount <= 0m || payment.ProviderPaymentId is null)
+            {
+                continue;
+            }
+
+            await _bank.CapturePaymentAsync(payment.ProviderPaymentId, amount);
+            await PostCaptureAsync(payment, amount, $"Списание по заказу {payment.OrderId:N}");
+
+            payment.CapturedAmount = FinancialRules.RoundMoney(payment.CapturedAmount + amount);
+            payment.Status = payment.CapturedAmount >= payment.Amount
+                ? PaymentStatus.Captured
+                : PaymentStatus.PartiallyCaptured;
+            payment.CapturedAtUtc ??= DateTimeOffset.UtcNow;
+            capturedTotal += amount;
+        }
+
+        await _db.SaveChangesAsync();
+        return capturedTotal;
+    }
+
+    public async Task<decimal> CaptureOrderPaymentsAsync(Guid orderId, decimal amount, string description)
+    {
+        amount = FinancialRules.RoundMoney(amount);
+        if (amount <= 0m)
+        {
+            await VoidOrderPaymentsAsync(orderId, description);
+            return 0m;
+        }
+
+        var payments = await _db.Payments
+            .Where(payment => payment.OrderId == orderId &&
+                (payment.Purpose == PaymentPurpose.Order || payment.Purpose == PaymentPurpose.Boost) &&
+                payment.Status == PaymentStatus.Authorized)
+            .ToListAsync();
+        payments = payments.OrderByDescending(payment => payment.CreatedAtUtc).ToList();
+
+        var remaining = amount;
+        var capturedTotal = 0m;
+        foreach (var payment in payments)
+        {
+            if (remaining <= 0m)
+            {
+                break;
+            }
+
+            if (payment.ProviderPaymentId is null)
+            {
+                continue;
+            }
+
+            var available = FinancialRules.RoundMoney(payment.Amount - payment.CapturedAmount);
+            var part = Math.Min(available, remaining);
+            if (part <= 0m)
+            {
+                continue;
+            }
+
+            await _bank.CapturePaymentAsync(payment.ProviderPaymentId, part);
+            await PostCaptureAsync(payment, part, description);
+
+            payment.CapturedAmount = FinancialRules.RoundMoney(payment.CapturedAmount + part);
+            payment.Status = payment.CapturedAmount >= payment.Amount
+                ? PaymentStatus.Captured
+                : PaymentStatus.PartiallyCaptured;
+            payment.CapturedAtUtc ??= DateTimeOffset.UtcNow;
+            capturedTotal += part;
+            remaining = FinancialRules.RoundMoney(remaining - part);
+        }
+
+        if (remaining > 0m)
+        {
+            throw new InvalidOperationException("Недостаточно авторизованной суммы для списания.");
+        }
+
+        foreach (var payment in payments.Where(payment =>
+            (payment.Status is PaymentStatus.Authorized or PaymentStatus.PartiallyCaptured) &&
+            payment.CapturedAmount < payment.Amount))
+        {
+            if (payment.ProviderPaymentId is not null)
+            {
+                await _bank.VoidPaymentAsync(payment.ProviderPaymentId);
+            }
+
+            payment.VoidedAtUtc = DateTimeOffset.UtcNow;
+            payment.Status = payment.CapturedAmount > 0m
+                ? PaymentStatus.PartiallyCaptured
+                : PaymentStatus.Voided;
+        }
+
+        await _db.SaveChangesAsync();
+        return capturedTotal;
+    }
+
+    public async Task VoidOrderPaymentsAsync(Guid orderId, string reason)
+    {
+        var payments = await _db.Payments
+            .Where(payment => payment.OrderId == orderId &&
+                (payment.Purpose == PaymentPurpose.Order || payment.Purpose == PaymentPurpose.Boost) &&
+                (payment.Status == PaymentStatus.Pending ||
+                 payment.Status == PaymentStatus.Authorized ||
+                 payment.Status == PaymentStatus.PartiallyCaptured))
+            .ToListAsync();
+
+        foreach (var payment in payments)
+        {
+            if (payment.ProviderPaymentId is not null)
+            {
+                await _bank.VoidPaymentAsync(payment.ProviderPaymentId);
+            }
+
+            payment.VoidedAtUtc = DateTimeOffset.UtcNow;
+            payment.Status = payment.CapturedAmount > 0m
+                ? PaymentStatus.PartiallyCaptured
+                : PaymentStatus.Voided;
+            payment.FailureReason = reason.Length > 500 ? reason[..500] : reason;
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     public async Task<Payment> ChargeCardAsync(
@@ -234,7 +340,11 @@ public sealed class PaymentService
         {
             var charge = await _bank.ChargeCardAsync(customer.BankCardToken, amount, $"payment:{payment.Id:N}");
             payment.ProviderPaymentId = charge.Id;
-            payment.Status = PaymentStatus.Settled;
+            payment.Status = PaymentStatus.Captured;
+            payment.AuthorizedAmount = amount;
+            payment.CapturedAmount = amount;
+            payment.AuthorizedAtUtc = DateTimeOffset.UtcNow;
+            payment.CapturedAtUtc = DateTimeOffset.UtcNow;
             payment.CompletedAtUtc = DateTimeOffset.UtcNow;
 
             var legs = new List<LedgerLeg>
@@ -249,6 +359,7 @@ public sealed class PaymentService
                 description,
                 $"charge:{payment.Id:N}",
                 legs.ToArray());
+            await AddReceiptAsync(order.Id, payment.Id, null, customerUserId, ReceiptKind.Sale, amount, description);
 
             await _db.SaveChangesAsync();
             return payment;
@@ -314,26 +425,10 @@ public sealed class PaymentService
             $"Возврат по заказу {order.Id:N}: {reason}",
             $"refund:{refund.Id:N}",
             legs.ToArray());
+        await AddReceiptAsync(order.Id, null, refund.Id, customerUserId, ReceiptKind.Refund, amount, reason);
 
         await _db.SaveChangesAsync();
         return refund;
-    }
-
-    public async Task SettlePaymentsAsync(Guid orderId)
-    {
-        var payments = await _db.Payments
-            .Where(payment => payment.OrderId == orderId &&
-                (payment.Purpose == PaymentPurpose.Order || payment.Purpose == PaymentPurpose.Boost) &&
-                payment.Status == PaymentStatus.Held)
-            .ToListAsync();
-
-        foreach (var payment in payments)
-        {
-            payment.Status = PaymentStatus.Settled;
-            payment.CompletedAtUtc ??= DateTimeOffset.UtcNow;
-        }
-
-        await _db.SaveChangesAsync();
     }
 
     public async Task AllocatePaymentRefundAsync(Guid orderId, PaymentPurpose purpose, decimal amount)
@@ -341,34 +436,13 @@ public sealed class PaymentService
         var payments = await _db.Payments
             .Where(payment => payment.OrderId == orderId &&
                 payment.Purpose == purpose &&
-                (payment.Status == PaymentStatus.Settled ||
+                (payment.Status == PaymentStatus.Captured ||
+                 payment.Status == PaymentStatus.PartiallyCaptured ||
                  payment.Status == PaymentStatus.PartiallyRefunded))
-            .OrderByDescending(payment => payment.CreatedAtUtc)
             .ToListAsync();
+        payments = payments.OrderByDescending(payment => payment.CreatedAtUtc).ToList();
 
-        var remaining = amount;
-        foreach (var payment in payments)
-        {
-            if (remaining <= 0m)
-            {
-                break;
-            }
-
-            var available = payment.Amount - payment.RefundedAmount;
-            if (available <= 0m)
-            {
-                continue;
-            }
-
-            var part = Math.Min(available, remaining);
-            payment.RefundedAmount += part;
-            remaining -= part;
-            payment.Status = payment.RefundedAmount >= payment.Amount
-                ? PaymentStatus.Refunded
-                : PaymentStatus.PartiallyRefunded;
-        }
-
-        await _db.SaveChangesAsync();
+        await AllocateRefundInternalAsync(payments, amount);
     }
 
     public async Task AllocateRefundAsync(Guid orderId, decimal amount)
@@ -376,12 +450,17 @@ public sealed class PaymentService
         var payments = await _db.Payments
             .Where(payment => payment.OrderId == orderId &&
                 (payment.Purpose == PaymentPurpose.Order || payment.Purpose == PaymentPurpose.Boost) &&
-                (payment.Status == PaymentStatus.Held ||
-                 payment.Status == PaymentStatus.Settled ||
+                (payment.Status == PaymentStatus.Captured ||
+                 payment.Status == PaymentStatus.PartiallyCaptured ||
                  payment.Status == PaymentStatus.PartiallyRefunded))
-            .OrderByDescending(payment => payment.CreatedAtUtc)
             .ToListAsync();
+        payments = payments.OrderByDescending(payment => payment.CreatedAtUtc).ToList();
 
+        await AllocateRefundInternalAsync(payments, amount);
+    }
+
+    private async Task AllocateRefundInternalAsync(List<Payment> payments, decimal amount)
+    {
         var remaining = amount;
         foreach (var payment in payments)
         {
@@ -390,16 +469,16 @@ public sealed class PaymentService
                 break;
             }
 
-            var available = payment.Amount - payment.RefundedAmount;
+            var available = FinancialRules.RoundMoney(payment.CapturedAmount - payment.RefundedAmount);
             if (available <= 0m)
             {
                 continue;
             }
 
             var part = Math.Min(available, remaining);
-            payment.RefundedAmount += part;
-            remaining -= part;
-            payment.Status = payment.RefundedAmount >= payment.Amount
+            payment.RefundedAmount = FinancialRules.RoundMoney(payment.RefundedAmount + part);
+            remaining = FinancialRules.RoundMoney(remaining - part);
+            payment.Status = payment.RefundedAmount >= payment.CapturedAmount
                 ? PaymentStatus.Refunded
                 : PaymentStatus.PartiallyRefunded;
         }
@@ -446,6 +525,55 @@ public sealed class PaymentService
 
     public async Task<string?> GetCardMaskAsync(Guid customerUserId)
         => await _db.Users.Where(user => user.Id == customerUserId).Select(user => user.BankCardMask).FirstOrDefaultAsync();
+
+    private async Task PostCaptureAsync(Payment payment, decimal amount, string description)
+    {
+        await _ledger.PostAsync(
+            "payment-capture",
+            payment.Id,
+            description,
+            $"payment:{payment.Id:N}:capture",
+            new LedgerLeg(LedgerAccountCodes.BankClearing, amount, 0m, "Банковский клиринг", null, payment.OrderId),
+            new LedgerLeg(LedgerAccountCodes.Escrow, 0m, amount, "Escrow клиентских средств", null, payment.OrderId));
+        await AddReceiptAsync(
+            payment.OrderId,
+            payment.Id,
+            null,
+            payment.CustomerUserId,
+            ReceiptKind.Sale,
+            amount,
+            description);
+    }
+
+    private async Task AddReceiptAsync(
+        Guid orderId,
+        Guid? paymentId,
+        Guid? refundId,
+        Guid? customerUserId,
+        ReceiptKind kind,
+        decimal amount,
+        string description)
+    {
+        if (await _db.Receipts.AnyAsync(item =>
+            (paymentId != null && item.PaymentId == paymentId && item.Kind == kind) ||
+            (refundId != null && item.RefundId == refundId)))
+        {
+            return;
+        }
+
+        _db.Receipts.Add(new Receipt
+        {
+            OrderId = orderId,
+            PaymentId = paymentId,
+            RefundId = refundId,
+            CustomerUserId = customerUserId,
+            Kind = kind,
+            Number = $"R-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}",
+            Amount = amount,
+            Description = description.Length > 500 ? description[..500] : description,
+            FiscalId = $"FN-{Guid.NewGuid():N}"
+        });
+    }
 }
 
 public sealed record CheckoutInfo(Guid PaymentId, string PayUrl);

@@ -29,6 +29,8 @@ public static class SettingsDefaults
             [SettingsKeys.PaymentTimeoutMinutes] = ("15", "Время на оплату заказа, минут"),
             [SettingsKeys.AverageSpeedKmh] = ("60", "Средняя скорость для расчётного времени, км/ч"),
             [SettingsKeys.DriverContactPhone] = ("+7(800) 555 35-35", "Телефон для желающих работать водителем"),
-            [SettingsKeys.DriverContactEmail] = ("mentor@taxipark.local", "Электронная почта для желающих работать водителем")
+            [SettingsKeys.DriverContactEmail] = ("mentor@taxipark.local", "Электронная почта для желающих работать водителем"),
+            [SettingsKeys.DriverSharePercent] = ("90", "Доля водителя от стоимости заказа, %"),
+            [SettingsKeys.AcquiringFeePercent] = ("2.5", "Комиссия эквайринга от стоимости заказа, %")
         };
 }

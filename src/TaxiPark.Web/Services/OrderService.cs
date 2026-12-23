@@ -113,6 +113,7 @@ public sealed class OrderService
             .ThenInclude(charge => charge.Ticket)
             .Include(order => order.Tickets)
             .Include(order => order.Offers)
+            .Include(order => order.Receipts)
             .Include(order => order.StatusHistory)
             .FirstOrDefaultAsync(order => order.Id == orderId);
 
@@ -237,6 +238,8 @@ public sealed class OrderService
             BoostMaxPercent = policy.BoostMaxPercent,
             CancelDistanceThresholdPercent = policy.CancelDistanceThresholdPercent,
             CancelFeePercent = policy.CancelFeePercent,
+            DriverSharePercent = policy.DriverSharePercent,
+            AcquiringFeePercent = policy.AcquiringFeePercent,
             PaymentDeadlineAtUtc = now.AddMinutes(paymentTimeout),
             CreatedAtUtc = now
         };
@@ -540,8 +543,8 @@ public sealed class OrderService
         order.CompletedAtUtc = now;
         AddStatusHistory(order, OrderStatus.Completed, driverUserId, "Поездка завершена");
 
+        await _payments.CaptureOrderPaymentsAsync(order.Id);
         await SettleCompletedOrderAsync(order);
-        await _payments.SettlePaymentsAsync(order.Id);
         await _db.SaveChangesAsync();
         await NotifyOrderAsync(order);
     }
@@ -573,6 +576,7 @@ public sealed class OrderService
         if (order.Status == OrderStatus.AwaitingPayment)
         {
             await RevokePendingOffersAsync(order.Id, now);
+            await _payments.VoidOrderPaymentsAsync(order.Id, "Отменено клиентом до оплаты");
             order.FinalPrice = 0m;
             order.CancellationReason = "Отменено клиентом до оплаты";
             order.Status = OrderStatus.Cancelled;
@@ -587,11 +591,7 @@ public sealed class OrderService
             await RevokePendingOffersAsync(order.Id, now);
             order.FinalPrice = 0m;
             order.CancellationReason = "Отменено клиентом во время поиска";
-            if (order.TotalPrice > 0m)
-            {
-                await RefundFromEscrowAsync(order, order.TotalPrice, "Отмена до принятия водителем");
-            }
-
+            await _payments.VoidOrderPaymentsAsync(order.Id, "Отмена до принятия водителем");
             order.Status = OrderStatus.Cancelled;
             AddStatusHistory(order, OrderStatus.Cancelled, customerUserId, order.CancellationReason);
             await _db.SaveChangesAsync();
@@ -604,12 +604,16 @@ public sealed class OrderService
             var lateFee = await CalculateLateCancelFeeAsync(order, now);
             if (lateFee > 0m && order.AssignedDriverId is not null)
             {
+                await _payments.CaptureOrderPaymentsAsync(
+                    order.Id,
+                    lateFee,
+                    "Платная отмена после принятия водителем");
                 await _charges.CreateCustomerChargeFromEscrowAsync(
                     order,
                     ChargeType.CustomerLateCancelFee,
                     lateFee,
                     order.AssignedDriverId,
-                    90m,
+                    order.DriverSharePercent,
                     now.AddHours(finePolicy.FreezeHours),
                     "Платная отмена после принятия заказа");
                 order.FinalPrice = lateFee;
@@ -617,12 +621,7 @@ public sealed class OrderService
             else
             {
                 order.FinalPrice = 0m;
-            }
-
-            var refund = order.TotalPrice - lateFee;
-            if (refund > 0m)
-            {
-                await RefundFromEscrowAsync(order, refund, "Отмена после принятия водителем");
+                await _payments.VoidOrderPaymentsAsync(order.Id, "Отмена после принятия водителем");
             }
 
             order.CancellationReason = lateFee > 0m
@@ -657,6 +656,10 @@ public sealed class OrderService
 
             if (waitFee > 0m && order.AssignedDriverId is not null)
             {
+                await _payments.CaptureOrderPaymentsAsync(
+                    order.Id,
+                    waitFee,
+                    "Отмена во время ожидания водителя");
                 await _charges.CreateCustomerChargeFromEscrowAsync(
                     order,
                     ChargeType.CustomerWaitFee,
@@ -668,14 +671,12 @@ public sealed class OrderService
                 order.WaitFeeAmount = waitFee;
                 order.WaitFeeMinutes = waitMinutes;
             }
-
-            order.FinalPrice = waitFee;
-            var refund = order.TotalPrice - waitFee;
-            if (refund > 0m)
+            else
             {
-                await RefundFromEscrowAsync(order, refund, "Отмена во время ожидания");
+                await _payments.VoidOrderPaymentsAsync(order.Id, "Отмена во время ожидания водителя");
             }
 
+            order.FinalPrice = waitFee;
             order.CancellationReason = "Отменено клиентом во время ожидания водителя";
             order.Status = OrderStatus.Cancelled;
             AddStatusHistory(order, OrderStatus.Cancelled, customerUserId, order.CancellationReason);
@@ -697,24 +698,22 @@ public sealed class OrderService
             order.FinalDistanceMeters = order.Trip.DistanceMeters;
             order.FinalPrice = service;
 
-            if (order.AssignedDriverId is not null)
+            if (order.AssignedDriverId is not null && service > 0m)
             {
+                await _payments.CaptureOrderPaymentsAsync(
+                    order.Id,
+                    service,
+                    "Отмена после начала поездки");
                 await _charges.CreateServiceChargeAsync(
                     order,
                     service,
                     order.AssignedDriverId.Value,
-                    90m,
+                    order.DriverSharePercent,
                     "Стоимость фактически выполненной поездки");
-            }
-
-            var refund = order.TotalPrice - service;
-            if (refund > 0m)
-            {
-                await RefundFromEscrowAsync(order, refund, "Отмена после начала поездки");
             }
             else
             {
-                await _payments.SettlePaymentsAsync(order.Id);
+                await _payments.VoidOrderPaymentsAsync(order.Id, "Отмена после начала поездки");
             }
 
             order.CancellationReason = "Отменено клиентом после начала поездки";
@@ -814,11 +813,7 @@ public sealed class OrderService
         order.CancelledByUserId = driverUserId;
         order.CancellationReason = afterStart ? "Поездка прервана водителем" : "Отменено водителем после прибытия";
         order.Status = OrderStatus.Cancelled;
-
-        if (order.TotalPrice > 0m)
-        {
-            await RefundFromEscrowAsync(order, order.TotalPrice, order.CancellationReason);
-        }
+        await _payments.VoidOrderPaymentsAsync(order.Id, order.CancellationReason);
 
         AddStatusHistory(order, OrderStatus.Cancelled, driverUserId, order.CancellationReason);
         await _db.SaveChangesAsync();
@@ -843,11 +838,7 @@ public sealed class OrderService
         order.CancelledAtUtc = now;
         order.CancellationReason = reason;
         order.FinalPrice = 0m;
-
-        if (order.TotalPrice > 0m)
-        {
-            await RefundFromEscrowAsync(order, order.TotalPrice, reason);
-        }
+        await _payments.VoidOrderPaymentsAsync(order.Id, reason);
 
         AddStatusHistory(order, OrderStatus.Cancelled, null, reason);
         await _db.SaveChangesAsync();
@@ -879,6 +870,10 @@ public sealed class OrderService
 
         if (waitFee > 0m && order.AssignedDriverId is not null)
         {
+            await _payments.CaptureOrderPaymentsAsync(
+                order.Id,
+                waitFee,
+                "Клиент не вышел к водителю");
             await _charges.CreateCustomerChargeFromEscrowAsync(
                 order,
                 ChargeType.CustomerWaitFee,
@@ -890,14 +885,12 @@ public sealed class OrderService
             order.WaitFeeAmount = waitFee;
             order.WaitFeeMinutes = waitMinutes;
         }
-
-        order.FinalPrice = waitFee;
-        var refund = order.TotalPrice - waitFee;
-        if (refund > 0m)
+        else
         {
-            await RefundFromEscrowAsync(order, refund, "Клиент не вышел к водителю");
+            await _payments.VoidOrderPaymentsAsync(order.Id, "Клиент не вышел к водителю");
         }
 
+        order.FinalPrice = waitFee;
         order.Status = OrderStatus.Cancelled;
         order.CancelledAtUtc = now;
         order.CancellationReason = "Клиент не вышел к водителю";
@@ -944,28 +937,6 @@ public sealed class OrderService
         }
     }
 
-    private async Task RefundFromEscrowAsync(Order order, decimal amount, string reason)
-    {
-        amount = FinancialRules.RoundMoney(amount);
-        if (amount <= 0m)
-        {
-            return;
-        }
-
-        await _payments.RefundToCardAsync(
-            order,
-            amount,
-            reason,
-            new LedgerLeg(
-                LedgerAccountCodes.Escrow,
-                amount,
-                0m,
-                "Escrow клиентских средств",
-                null,
-                order.Id));
-        await _payments.AllocateRefundAsync(order.Id, amount);
-    }
-
     private async Task SettleCompletedOrderAsync(Order order)
     {
         if (order.AssignedDriverId is null)
@@ -973,23 +944,38 @@ public sealed class OrderService
             return;
         }
 
-        var driverShare = FinancialRules.RoundMoney(order.TotalPrice * 90m / 100m);
-        var organizationShare = order.TotalPrice - driverShare;
+        var driverShare = FinancialRules.RoundMoney(order.TotalPrice * order.DriverSharePercent / 100m);
+        var organizationGross = order.TotalPrice - driverShare;
+        var acquiringFee = FinancialRules.RoundMoney(order.TotalPrice * order.AcquiringFeePercent / 100m);
+        if (acquiringFee > organizationGross)
+        {
+            acquiringFee = organizationGross;
+        }
 
-        await _ledger.PostAsync(
-            "order",
-            order.Id,
-            $"Завершение заказа {order.Id:N}",
-            $"order:{order.Id:N}:completion",
-            new LedgerLeg(LedgerAccountCodes.Escrow, order.TotalPrice, 0m, "Escrow клиентских средств", null, order.Id),
-            new LedgerLeg(
+        var organizationNet = organizationGross - acquiringFee;
+        var legs = new List<LedgerLeg>
+        {
+            new(LedgerAccountCodes.Escrow, order.TotalPrice, 0m, "Escrow клиентских средств", null, order.Id),
+            new(
                 LedgerAccountCodes.Driver(order.AssignedDriverId.Value),
                 0m,
                 driverShare,
                 "Рабочий баланс водителя",
                 order.AssignedDriverId,
                 order.Id),
-            new LedgerLeg(LedgerAccountCodes.OrganizationRevenue, 0m, organizationShare, "Выручка организации", null, order.Id));
+            new(LedgerAccountCodes.OrganizationRevenue, 0m, organizationNet, "Выручка организации", null, order.Id)
+        };
+        if (acquiringFee > 0m)
+        {
+            legs.Add(new LedgerLeg(LedgerAccountCodes.PspFee, 0m, acquiringFee, "Комиссия эквайринга", null, order.Id));
+        }
+
+        await _ledger.PostAsync(
+            "order",
+            order.Id,
+            $"Завершение заказа {order.Id:N}",
+            $"order:{order.Id:N}:completion",
+            legs.ToArray());
     }
 
     private async Task<decimal> CalculateLateCancelFeeAsync(Order order, DateTimeOffset now)

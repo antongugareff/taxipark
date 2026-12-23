@@ -279,6 +279,29 @@
             </div>
         }
 
+        @if (Model.Receipts.Count > 0)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Чеки</h2>
+                    <div class="compact-list">
+                        @foreach (var receipt in Model.Receipts.OrderByDescending(item => item.CreatedAtUtc))
+                        {
+                            <div class="compact-row">
+                                <div>
+                                    <div class="fw-semibold">@receipt.Kind.ToRussian()</div>
+                                    <div class="small text-muted">@receipt.Number · @receipt.CreatedAtUtc.ToVolskTime()</div>
+                                    <div class="small text-muted">@receipt.Description</div>
+                                </div>
+                                <div class="text-end fw-semibold">@receipt.Amount.ToString("0.00") ₽</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="form-text mt-2">Чеки сформированы в учебном режиме; фискальный регистратор не подключён.</div>
+                </div>
+            </div>
+        }
+
         @if (Model.Charges.Count > 0)
         {
             <div class="card border-0 shadow-sm">

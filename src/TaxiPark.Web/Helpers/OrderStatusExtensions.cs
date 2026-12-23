@@ -116,6 +116,13 @@ public static class ChargeExtensions
         _ => status.ToString()
     };
 
+    public static string ToRussian(this ReceiptKind kind) => kind switch
+    {
+        ReceiptKind.Sale => "Чек оплаты",
+        ReceiptKind.Refund => "Чек возврата",
+        _ => kind.ToString()
+    };
+
     public static string ToRussian(this PayoutMethod method) => method switch
     {
         PayoutMethod.Sbp => "СБП",

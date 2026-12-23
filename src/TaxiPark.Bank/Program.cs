@@ -50,6 +50,8 @@ using (var scope = app.Services.CreateScope())
         }
     }
 
+    BankSchemaUpgrader.Ensure(db);
+
     var password = Environment.GetEnvironmentVariable("Seed__DemoPassword") ?? "TaxiPark2026!";
     BankSeeder.Seed(db, password);
 }
@@ -98,7 +100,7 @@ app.MapPost("/api/payments", (CreatePaymentRequest request, BankStore store, Htt
     };
     store.AddPayment(payment);
     var url = $"{publicBase.TrimEnd('/')}/pay/{payment.Id}";
-    return Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, url, null, null));
+    return Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, url, null, null, 0m));
 });
 
 app.MapGet("/api/payments/{id}", (string id, BankStore store) =>
@@ -106,7 +108,7 @@ app.MapGet("/api/payments/{id}", (string id, BankStore store) =>
     var payment = store.FindPayment(id);
     return payment is null
         ? Results.NotFound()
-        : Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, null, payment.CardToken, payment.CardMask));
+        : Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, null, payment.CardToken, payment.CardMask, payment.CapturedAmount));
 });
 
 app.MapPost("/api/charges", (BankChargeRequest request, BankStore store) =>
@@ -163,6 +165,36 @@ app.MapPost("/api/payouts", (BankPayoutRequest request, BankStore store) =>
     }
 });
 
+app.MapPost("/api/payments/{id}/capture", (string id, BankCaptureRequest request, BankStore store) =>
+{
+    try
+    {
+        var payment = store.CapturePayment(id, request.Amount);
+        return payment is null
+            ? Results.NotFound()
+            : Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, null, payment.CardToken, payment.CardMask, payment.CapturedAmount));
+    }
+    catch (BankOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
+app.MapPost("/api/payments/{id}/void", (string id, BankStore store) =>
+{
+    try
+    {
+        var payment = store.VoidPayment(id);
+        return payment is null
+            ? Results.NotFound()
+            : Results.Ok(new BankPaymentResponse(payment.Id, payment.OrderId, payment.Amount, payment.Status, null, payment.CardToken, payment.CardMask, payment.CapturedAmount));
+    }
+    catch (BankOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
 app.MapGet("/api/payouts/{id}", (string id, BankStore store) =>
 {
     var payout = store.FindPayout(id);
@@ -179,17 +211,38 @@ app.MapGet("/pay/{id}", (string id, BankStore store) =>
         return Results.NotFound();
     }
 
-    if (payment.Status == "Paid")
+    if (payment.Status == "Requires3DS")
     {
+        return Results.Redirect($"/pay/{payment.Id}/3ds");
+    }
+
+    if (payment.Status is "Authorized" or "Captured" or "PartiallyCaptured" or "Paid")
+    {
+        var statusText = payment.Status == "Authorized"
+            ? "Средства на карте удержаны. Списание произойдёт после завершения поездки."
+            : "Оплата по заказу проведена.";
         var paidHtml = $"""
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Оплата TaxiPark</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
 <body class="bg-light"><div class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:520px"><div class="card-body p-4">
-<h1 class="h4">Оплата уже проведена</h1><p class="text-muted">Платёж по заказу успешно завершён.</p>
+<h1 class="h4">Статус платежа</h1><p class="text-muted">{statusText}</p>
+<div class="small text-muted mb-3">Заказ {payment.OrderId:N}, сумма {payment.Amount.ToString("0.00", CultureInfo.InvariantCulture)} ₽</div>
 {(payment.ReturnUrl is null ? "" : $"<a class=\"btn btn-primary\" href=\"{payment.ReturnUrl}\">Вернуться в TaxiPark</a>")}
 </div></div></div></body></html>
 """;
         return Results.Content(paidHtml, "text/html; charset=utf-8");
+    }
+
+    if (payment.Status == "Voided")
+    {
+        var voidedHtml = $"""
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Платёж отменён</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
+<body class="bg-light"><div class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:520px"><div class="card-body p-4">
+<h1 class="h4">Платёж отменён</h1><p class="text-muted">Средства не списаны.</p>
+</div></div></div></body></html>
+""";
+        return Results.Content(voidedHtml, "text/html; charset=utf-8");
     }
 
     var html = $"""
@@ -201,15 +254,15 @@ app.MapGet("/pay/{id}", (string id, BankStore store) =>
 <form method="post" action="/pay/{payment.Id}">
 <label class="form-label">Тестовая карта</label>
 <input class="form-control mb-3" name="cardNumber" value="4111 1111 1111 1111" inputmode="numeric" autocomplete="cc-number" />
-<button class="btn btn-primary w-100" type="submit">Оплатить</button>
+<button class="btn btn-primary w-100" type="submit">Продолжить</button>
 </form>
-<div class="small text-muted mt-3">Демо-карта: 4111 1111 1111 1111. Если вы вошли в интернет-банк, эта операция появится в истории и уменьшит баланс.</div>
+<div class="small text-muted mt-3">Демо-карта: 4111 1111 1111 1111. Далее потребуется подтверждение 3DS. Списание произойдёт только после завершения поездки.</div>
 </div></div></div></body></html>
 """;
     return Results.Content(html, "text/html; charset=utf-8");
 });
 
-app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store, IHttpClientFactory clientFactory, IConfiguration configuration) =>
+app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store) =>
 {
     var payment = store.FindPayment(id);
     if (payment is null)
@@ -226,7 +279,51 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
 
     try
     {
-        payment = store.PayPayment(payment.Id, cardNumber);
+        store.Start3ds(payment.Id, cardNumber);
+    }
+    catch (BankOperationException exception)
+    {
+        return PaymentError(id, exception.Message);
+    }
+
+    return Results.Redirect($"/pay/{payment.Id}/3ds");
+});
+
+app.MapGet("/pay/{id}/3ds", (string id, BankStore store) =>
+{
+    var payment = store.FindPayment(id);
+    if (payment is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (payment.Status != "Requires3DS")
+    {
+        return Results.Redirect($"/pay/{payment.Id}");
+    }
+
+    var html = $"""
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Подтверждение 3DS</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head>
+<body class="bg-light"><div class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:520px"><div class="card-body p-4">
+<h1 class="h4">Подтверждение операции</h1><p class="text-muted">Это имитация 3DS-подтверждения банка.</p>
+<div class="display-6 my-3">{payment.Amount.ToString("0.00", CultureInfo.InvariantCulture)} ₽</div>
+<div class="small text-muted mb-3">Карта {payment.CardMask ?? "—"}</div>
+<form method="post" action="/pay/{payment.Id}/3ds">
+<button class="btn btn-primary w-100" type="submit">Подтвердить 3DS</button>
+</form>
+<div class="small text-muted mt-3">После подтверждения сумма будет только удержана на карте. Реальное списание произойдёт после завершения поездки.</div>
+</div></div></div></body></html>
+""";
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapPost("/pay/{id}/3ds", async (string id, BankStore store, IHttpClientFactory clientFactory, IConfiguration configuration) =>
+{
+    BankPayment? payment;
+    try
+    {
+        payment = store.AuthorizePayment(id);
     }
     catch (BankOperationException exception)
     {
@@ -245,7 +342,13 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
             var client = clientFactory.CreateClient();
             using var message = new HttpRequestMessage(HttpMethod.Post, payment.WebhookUrl)
             {
-                Content = JsonContent.Create(new { paymentId = payment.Id, status = "Paid" })
+                Content = JsonContent.Create(new
+                {
+                    eventId = Guid.NewGuid().ToString("N"),
+                    paymentId = payment.Id,
+                    status = "Authorized",
+                    amount = payment.Amount
+                })
             };
             message.Headers.Add("X-Bank-Webhook-Secret", configuration["Bank:WebhookSecret"] ?? "taxipark-bank-webhook");
             await client.SendAsync(message);
@@ -257,7 +360,7 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest request, BankStore store,
     }
 
     return string.IsNullOrWhiteSpace(payment.ReturnUrl)
-        ? Results.Content("Оплата прошла. Вернитесь в приложение.", "text/html; charset=utf-8")
+        ? Results.Content("Средства удержаны. Вернитесь в приложение.", "text/html; charset=utf-8")
         : Results.Redirect(payment.ReturnUrl);
 });
 
@@ -277,7 +380,8 @@ static IResult PaymentError(string paymentId, string message)
 }
 
 public sealed record CreatePaymentRequest(Guid OrderId, decimal Amount, string ReturnUrl, string? WebhookUrl);
+public sealed record BankCaptureRequest(decimal Amount);
 public sealed record BankChargeRequest(string CardToken, decimal Amount, string Reference);
 public sealed record BankPayoutRequest(Guid DriverId, string? DriverEmail, decimal Amount, string Method, string Destination, string Reference);
-public sealed record BankPaymentResponse(string Id, Guid OrderId, decimal Amount, string Status, string? PayUrl, string? CardToken, string? CardMask);
+public sealed record BankPaymentResponse(string Id, Guid OrderId, decimal Amount, string Status, string? PayUrl, string? CardToken, string? CardMask, decimal CapturedAmount);
 public sealed record BankOperationResponse(string Id, string Status);

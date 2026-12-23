@@ -37,17 +37,28 @@ public sealed class BankStoreTests : IDisposable
     }
 
     [Fact]
-    public void Card_payment_debits_account_and_creates_operation()
+    public void Authorization_holds_money_and_capture_debits_account()
     {
         var customer = _store.GetUserByEmail("customer@taxipark.local")!;
         var payment = NewPayment(500m);
         _store.AddPayment(payment);
 
-        var paid = _store.PayPayment(payment.Id, "4111 1111 1111 1111");
+        var started = _store.Start3ds(payment.Id, "4111 1111 1111 1111");
+        var authorized = _store.AuthorizePayment(payment.Id);
 
-        Assert.NotNull(paid);
-        Assert.Equal("Paid", paid!.Status);
-        Assert.NotNull(paid.CardToken);
+        Assert.NotNull(started);
+        Assert.NotNull(authorized);
+        Assert.Equal("Requires3DS", started!.Status);
+        Assert.Equal("Authorized", authorized!.Status);
+        Assert.NotNull(authorized.CardToken);
+        Assert.Equal(10_000m, _store.GetUserByEmail(customer.Email)!.Account!.Balance);
+        Assert.DoesNotContain(_store.GetOperations(customer.Account!.Id), operation => operation.Type == "Payment");
+
+        var captured = _store.CapturePayment(payment.Id, 500m);
+
+        Assert.NotNull(captured);
+        Assert.Equal("Captured", captured!.Status);
+        Assert.Equal(500m, captured.CapturedAmount);
         Assert.Equal(9_500m, _store.GetUserByEmail(customer.Email)!.Account!.Balance);
         Assert.Contains(_store.GetOperations(customer.Account!.Id), operation => operation.Type == "Payment" && operation.Amount == 500m);
     }
@@ -58,7 +69,9 @@ public sealed class BankStoreTests : IDisposable
         var customer = _store.GetUserByEmail("customer@taxipark.local")!;
         var payment = NewPayment(10m);
         _store.AddPayment(payment);
-        var paid = _store.PayPayment(payment.Id, "4111 1111 1111 1111")!;
+        _store.Start3ds(payment.Id, "4111 1111 1111 1111");
+        var paid = _store.AuthorizePayment(payment.Id)!;
+        _store.CapturePayment(payment.Id, 10m);
         var token = paid.CardToken!;
 
         _store.AddCharge(token, 100m, "charge:test");
@@ -90,6 +103,41 @@ public sealed class BankStoreTests : IDisposable
         Assert.Equal("Paid", payout.Status);
         Assert.Equal(300m, _store.GetUserByEmail(driver.Email)!.Account!.Balance);
         Assert.Contains(_store.GetOperations(driver.Account!.Id), operation => operation.Type == "Payout" && operation.Amount == 300m);
+    }
+
+    [Fact]
+    public void Partial_capture_and_void_finalize_the_hold()
+    {
+        var customer = _store.GetUserByEmail("customer@taxipark.local")!;
+        var payment = NewPayment(500m);
+        _store.AddPayment(payment);
+        _store.Start3ds(payment.Id, "4111 1111 1111 1111");
+        _store.AuthorizePayment(payment.Id);
+
+        var partial = _store.CapturePayment(payment.Id, 150m);
+        Assert.Equal("PartiallyCaptured", partial!.Status);
+        Assert.Equal(150m, partial.CapturedAmount);
+
+        var voided = _store.VoidPayment(payment.Id);
+        Assert.Equal("Captured", voided!.Status);
+        Assert.Equal(150m, voided.CapturedAmount);
+        Assert.Equal(9_850m, _store.GetUserByEmail(customer.Email)!.Account!.Balance);
+    }
+
+    [Fact]
+    public void Void_authorized_payment_does_not_debit_account()
+    {
+        var customer = _store.GetUserByEmail("customer@taxipark.local")!;
+        var payment = NewPayment(500m);
+        _store.AddPayment(payment);
+        _store.Start3ds(payment.Id, "4111 1111 1111 1111");
+        _store.AuthorizePayment(payment.Id);
+
+        var voided = _store.VoidPayment(payment.Id);
+
+        Assert.Equal("Voided", voided!.Status);
+        Assert.Equal(10_000m, _store.GetUserByEmail(customer.Email)!.Account!.Balance);
+        Assert.DoesNotContain(_store.GetOperations(customer.Account!.Id), operation => operation.Type == "Payment");
     }
 
     [Fact]

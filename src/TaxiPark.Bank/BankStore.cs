@@ -91,7 +91,7 @@ public sealed class BankStore
         db.SaveChanges();
     }
 
-    public BankPayment? PayPayment(string paymentId, string cardNumber)
+    public BankPayment? Start3ds(string paymentId, string cardNumber)
     {
         using var db = _factory.CreateDbContext();
         var payment = db.Payments.FirstOrDefault(item => item.Id == paymentId);
@@ -100,35 +100,137 @@ public sealed class BankStore
             return null;
         }
 
-        if (payment.Status == "Paid")
+        if (payment.Status is "Requires3DS" or "Authorized" or "Captured" or "PartiallyCaptured")
+        {
+            return payment;
+        }
+
+        if (payment.Status is "Voided" or "Paid")
         {
             return payment;
         }
 
         var hash = BankCardHelper.HashCardNumber(cardNumber);
         var card = db.Cards
-            .Include(item => item.Account)
+            .AsNoTracking()
             .FirstOrDefault(item => item.CardNumberHash == hash && item.IsActive);
         if (card is null)
         {
             throw new BankOperationException("Карта не найдена. Используйте тестовую карту 4111 1111 1111 1111.");
         }
 
-        var operation = Apply(
-            card.Account,
-            "Payment",
-            "Debit",
-            payment.Amount,
-            "Оплата заказа TaxiPark",
-            $"payment:{payment.Id}",
-            card.Token);
-
-        payment.Status = "Paid";
         payment.CardToken = card.Token;
         payment.CardMask = card.Mask;
-        payment.PaidAtUtc = DateTimeOffset.UtcNow;
+        payment.Status = "Requires3DS";
+        db.SaveChanges();
+        return payment;
+    }
 
+    public BankPayment? AuthorizePayment(string paymentId)
+    {
+        using var db = _factory.CreateDbContext();
+        var payment = db.Payments.FirstOrDefault(item => item.Id == paymentId);
+        if (payment is null || payment.Status == "Authorized")
+        {
+            return payment;
+        }
+
+        if (payment.Status != "Requires3DS")
+        {
+            throw new BankOperationException("Платёж нельзя авторизовать в текущем состоянии.");
+        }
+
+        if (string.IsNullOrWhiteSpace(payment.CardToken))
+        {
+            throw new BankOperationException("Не выбрана карта для оплаты.");
+        }
+
+        var card = db.Cards
+            .Include(item => item.Account)
+            .FirstOrDefault(item => item.Token == payment.CardToken && item.IsActive)
+            ?? throw new BankOperationException("Карта не найдена или отключена.");
+
+        var reserved = db.Payments
+            .Where(item => item.Id != payment.Id && item.CardToken == payment.CardToken &&
+                (item.Status == "Authorized" || item.Status == "PartiallyCaptured"))
+            .Select(item => item.Amount - item.CapturedAmount)
+            .Sum();
+        if (card.Account!.Balance < payment.Amount + reserved)
+        {
+            throw new BankOperationException("Недостаточно средств для авторизации платежа.");
+        }
+
+        payment.Status = "Authorized";
+        payment.AuthorizedAtUtc = DateTimeOffset.UtcNow;
+        payment.PaidAtUtc = payment.AuthorizedAtUtc;
+        db.SaveChanges();
+        return payment;
+    }
+
+    public BankPayment? CapturePayment(string paymentId, decimal amount)
+    {
+        using var db = _factory.CreateDbContext();
+        var payment = db.Payments.FirstOrDefault(item => item.Id == paymentId);
+        if (payment is null)
+        {
+            return null;
+        }
+
+        if (payment.Status is not ("Authorized" or "PartiallyCaptured"))
+        {
+            throw new BankOperationException("Платёж не авторизован или уже завершён.");
+        }
+
+        amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+        var remaining = payment.Amount - payment.CapturedAmount;
+        if (amount <= 0m || amount > remaining)
+        {
+            throw new BankOperationException("Сумма захвата должна быть больше нуля и не превышать остаток платежа.");
+        }
+
+        if (string.IsNullOrWhiteSpace(payment.CardToken))
+        {
+            throw new BankOperationException("У платежа нет карты.");
+        }
+
+        var card = db.Cards
+            .Include(item => item.Account)
+            .FirstOrDefault(item => item.Token == payment.CardToken && item.IsActive)
+            ?? throw new BankOperationException("Карта не найдена.");
+
+        var operation = Apply(
+            card.Account!,
+            "Payment",
+            "Debit",
+            amount,
+            "Оплата заказа TaxiPark",
+            $"payment:{payment.Id}:capture:{payment.CapturedAmount:0.00}",
+            card.Token);
         db.Transactions.Add(operation);
+
+        payment.CapturedAmount = Math.Round(payment.CapturedAmount + amount, 2, MidpointRounding.AwayFromZero);
+        payment.Status = payment.CapturedAmount >= payment.Amount ? "Captured" : "PartiallyCaptured";
+        payment.CapturedAtUtc ??= DateTimeOffset.UtcNow;
+        db.SaveChanges();
+        return payment;
+    }
+
+    public BankPayment? VoidPayment(string paymentId)
+    {
+        using var db = _factory.CreateDbContext();
+        var payment = db.Payments.FirstOrDefault(item => item.Id == paymentId);
+        if (payment is null || payment.Status is "Voided" or "Captured")
+        {
+            return payment;
+        }
+
+        if (payment.Status == "Paid")
+        {
+            return payment;
+        }
+
+        payment.Status = payment.CapturedAmount > 0m ? "Captured" : "Voided";
+        payment.VoidedAtUtc = DateTimeOffset.UtcNow;
         db.SaveChanges();
         return payment;
     }

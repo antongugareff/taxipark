@@ -28,4 +28,6 @@ public static class SettingsKeys
     public const string AverageSpeedKmh = "AverageSpeedKmh";
     public const string DriverContactPhone = "DriverContactPhone";
     public const string DriverContactEmail = "DriverContactEmail";
+    public const string DriverSharePercent = "DriverSharePercent";
+    public const string AcquiringFeePercent = "AcquiringFeePercent";
 }

@@ -1111,10 +1111,12 @@
         }
 
         if (submitter) {
-            submitter.disabled = true;
-            if (submitter.id === 'create-order-btn') {
-                submitter.textContent = 'Создаём…';
-            }
+            window.setTimeout(function () {
+                submitter.disabled = true;
+                if (submitter.id === 'create-order-btn') {
+                    submitter.textContent = 'Создаём…';
+                }
+            }, 0);
         }
     });
 

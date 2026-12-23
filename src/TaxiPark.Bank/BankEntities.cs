@@ -46,11 +46,15 @@ public sealed class BankPayment
     public Guid OrderId { get; set; }
     public decimal Amount { get; set; }
     public string Status { get; set; } = "Pending";
+    public decimal CapturedAmount { get; set; }
     public string? ReturnUrl { get; set; }
     public string? WebhookUrl { get; set; }
     public string? CardToken { get; set; }
     public string? CardMask { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? AuthorizedAtUtc { get; set; }
+    public DateTimeOffset? CapturedAtUtc { get; set; }
+    public DateTimeOffset? VoidedAtUtc { get; set; }
     public DateTimeOffset? PaidAtUtc { get; set; }
 }
 
