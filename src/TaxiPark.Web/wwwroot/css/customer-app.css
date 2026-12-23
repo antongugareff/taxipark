@@ -767,6 +767,10 @@ body.map-app {
     padding-top: calc(env(safe-area-inset-top) + 56px);
 }
 
+.map-sheet--create.is-expanded .order-sheet__scroll.is-sheet-free-space {
+    touch-action: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .map-sheet--create,
     .map-sheet--create.is-sheet-animating {

@@ -129,6 +129,7 @@
 
     const sheetElement = document.getElementById('order-sheet');
     const sheetHandle = document.getElementById('sheet-drag-handle');
+    const sheetScroll = sheetElement ? sheetElement.querySelector('.order-sheet__scroll') : null;
     const mapScreen = sheetElement ? sheetElement.closest('.map-screen') : null;
     let sheetState = 'normal';
     let lastRoutePoints = [];
@@ -136,6 +137,8 @@
     let suppressSheetClick = false;
     let bannerAnimationFrame = null;
     let sheetAnimationTimeout = null;
+    const SWIPE_START_DISTANCE = 8;
+    const SWIPE_THRESHOLD = 28;
     const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function fitRoute(points) {
@@ -198,6 +201,16 @@
         }
     }
 
+    function updateFreeSpaceMode() {
+        if (!sheetScroll) {
+            return;
+        }
+
+        const hasFreeSpace = sheetState === 'expanded' &&
+            sheetScroll.scrollHeight <= sheetScroll.clientHeight + 1;
+        sheetScroll.classList.toggle('is-sheet-free-space', hasFreeSpace);
+    }
+
     function updateBannerHeight(height) {
         if (mapScreen) {
             mapScreen.style.setProperty('--create-sheet-height', height + 'px');
@@ -242,6 +255,7 @@
         updateBannerHeight(anchor.height);
         setMapInteraction(state !== 'expanded');
         updateSheetAria();
+        updateFreeSpaceMode();
         if (refit && state !== 'expanded' && lastRoutePoints.length > 1) {
             fitRoute(lastRoutePoints);
         }
@@ -267,6 +281,7 @@
         stopBannerTracking();
         setMapInteraction(sheetState !== 'expanded');
         updateSheetAria();
+        updateFreeSpaceMode();
         if (sheetState !== 'expanded' && lastRoutePoints.length > 1) {
             fitRoute(lastRoutePoints);
         }
@@ -333,8 +348,6 @@
             cycleSheetState();
         });
 
-        const SWIPE_START_DISTANCE = 8;
-        const SWIPE_THRESHOLD = 28;
         let startX = 0;
         let startY = 0;
         let activePointer = null;
@@ -444,6 +457,113 @@
                 // Ignore release failures.
             }
         });
+    }
+
+    if (sheetScroll) {
+        let freePointer = null;
+        let freeStartX = 0;
+        let freeStartY = 0;
+
+        function resetFreeSwipeFeedback() {
+            sheetElement.style.transform = '';
+        }
+
+        sheetScroll.addEventListener('pointerdown', function (event) {
+            if (sheetState !== 'expanded' || isSheetAnimating) {
+                return;
+            }
+            if (event.target !== sheetScroll) {
+                return;
+            }
+            if (!sheetScroll.classList.contains('is-sheet-free-space')) {
+                return;
+            }
+            if (event.pointerType === 'mouse' && event.button !== 0) {
+                return;
+            }
+
+            freePointer = event.pointerId;
+            freeStartX = event.clientX;
+            freeStartY = event.clientY;
+            try {
+                sheetScroll.setPointerCapture(event.pointerId);
+            } catch (error) {
+                // Pointer capture is optional; the gesture still works without it.
+            }
+        });
+
+        sheetScroll.addEventListener('pointermove', function (event) {
+            if (freePointer !== event.pointerId || isSheetAnimating) {
+                return;
+            }
+
+            const dx = event.clientX - freeStartX;
+            const dy = event.clientY - freeStartY;
+            if (dy <= SWIPE_START_DISTANCE) {
+                if (Math.abs(dx) > 10) {
+                    resetFreeSwipeFeedback();
+                }
+                return;
+            }
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
+                resetFreeSwipeFeedback();
+                return;
+            }
+
+            event.preventDefault();
+            sheetElement.style.transform = 'translate(-50%, 8px)';
+        });
+
+        function finishFreeSwipe(event) {
+            if (freePointer !== event.pointerId) {
+                return;
+            }
+
+            const dx = event.clientX - freeStartX;
+            const dy = event.clientY - freeStartY;
+            freePointer = null;
+            resetFreeSwipeFeedback();
+            try {
+                sheetScroll.releasePointerCapture(event.pointerId);
+            } catch (error) {
+                // Ignore release failures.
+            }
+
+            if (isSheetAnimating || sheetState !== 'expanded') {
+                return;
+            }
+            if (dy >= SWIPE_THRESHOLD && dy > Math.abs(dx)) {
+                animateSheetState('normal');
+            }
+        }
+
+        sheetScroll.addEventListener('pointerup', finishFreeSwipe);
+        sheetScroll.addEventListener('pointercancel', function (event) {
+            if (freePointer !== event.pointerId) {
+                return;
+            }
+            freePointer = null;
+            resetFreeSwipeFeedback();
+            try {
+                sheetScroll.releasePointerCapture(event.pointerId);
+            } catch (error) {
+                // Ignore release failures.
+            }
+        });
+
+        sheetScroll.addEventListener('toggle', updateFreeSpaceMode, true);
+        if (window.ResizeObserver) {
+            new ResizeObserver(updateFreeSpaceMode).observe(sheetScroll);
+        }
+        if (window.MutationObserver) {
+            new MutationObserver(updateFreeSpaceMode).observe(sheetScroll, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['open', 'hidden', 'style']
+            });
+        }
+        updateFreeSpaceMode();
     }
 
     window.addEventListener('resize', function () {
