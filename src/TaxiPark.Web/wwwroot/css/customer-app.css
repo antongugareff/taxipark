@@ -749,12 +749,29 @@ body.map-app {
     border-radius: 18px 18px 0 0;
 }
 
+.map-sheet--create {
+    transition: transform 0.12s ease;
+}
+
+.map-sheet--create.is-sheet-animating {
+    transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        padding-top 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.12s ease;
+}
+
 .map-sheet--create.is-collapsed > form {
     display: none;
 }
 
 .map-sheet--create.is-expanded {
     padding-top: calc(env(safe-area-inset-top) + 56px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-sheet--create,
+    .map-sheet--create.is-sheet-animating {
+        transition: none;
+    }
 }
 
 .map-sheet--create .order-sheet__scroll {

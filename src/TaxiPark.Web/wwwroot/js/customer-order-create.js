@@ -132,8 +132,11 @@
     const mapScreen = sheetElement ? sheetElement.closest('.map-screen') : null;
     let sheetState = 'normal';
     let lastRoutePoints = [];
-    let isDraggingSheet = false;
+    let isSheetAnimating = false;
     let suppressSheetClick = false;
+    let bannerAnimationFrame = null;
+    let sheetAnimationTimeout = null;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function fitRoute(points) {
         if (!sheetElement || points.length === 0) {
@@ -195,18 +198,48 @@
         }
     }
 
-    function setSheetState(state, refit) {
+    function updateBannerHeight(height) {
+        if (mapScreen) {
+            mapScreen.style.setProperty('--create-sheet-height', height + 'px');
+        }
+    }
+
+    function stopBannerTracking() {
+        if (bannerAnimationFrame !== null) {
+            window.cancelAnimationFrame(bannerAnimationFrame);
+            bannerAnimationFrame = null;
+        }
+    }
+
+    function trackBannerHeight() {
+        stopBannerTracking();
+        if (!mapScreen || !sheetElement) {
+            return;
+        }
+
+        function tick() {
+            if (!isSheetAnimating || !sheetElement) {
+                bannerAnimationFrame = null;
+                return;
+            }
+            updateBannerHeight(sheetElement.getBoundingClientRect().height);
+            bannerAnimationFrame = window.requestAnimationFrame(tick);
+        }
+
+        tick();
+    }
+
+    function applySheetState(state, refit) {
         const anchors = getSheetAnchors();
         const anchor = anchors.find(function (item) { return item.name === state; }) || anchors[1];
         sheetState = state;
+        sheetElement.classList.remove('is-sheet-animating');
         sheetElement.classList.toggle('is-collapsed', state === 'collapsed');
         sheetElement.classList.toggle('is-expanded', state === 'expanded');
         sheetElement.style.maxHeight = 'none';
         sheetElement.style.height = anchor.height + 'px';
-        if (mapScreen) {
-            mapScreen.style.setProperty('--create-sheet-height', anchor.height + 'px');
-        }
-
+        sheetElement.style.transform = '';
+        updateBannerHeight(anchor.height);
         setMapInteraction(state !== 'expanded');
         updateSheetAria();
         if (refit && state !== 'expanded' && lastRoutePoints.length > 1) {
@@ -214,33 +247,85 @@
         }
     }
 
-    function nearestAnchor(height) {
-        return getSheetAnchors().reduce(function (best, candidate) {
-            return Math.abs(candidate.height - height) < Math.abs(best.height - height) ? candidate : best;
-        });
+    function finishSheetAnimation() {
+        if (!isSheetAnimating) {
+            return;
+        }
+
+        const anchor = (getSheetAnchors().find(function (item) { return item.name === sheetState; }) || getSheetAnchors()[1]);
+        isSheetAnimating = false;
+        if (sheetAnimationTimeout !== null) {
+            window.clearTimeout(sheetAnimationTimeout);
+            sheetAnimationTimeout = null;
+        }
+        sheetElement.removeEventListener('transitionend', onSheetTransitionEnd);
+        sheetElement.classList.remove('is-sheet-animating');
+        sheetElement.classList.toggle('is-collapsed', sheetState === 'collapsed');
+        sheetElement.classList.toggle('is-expanded', sheetState === 'expanded');
+        sheetElement.style.height = anchor.height + 'px';
+        updateBannerHeight(anchor.height);
+        stopBannerTracking();
+        setMapInteraction(sheetState !== 'expanded');
+        updateSheetAria();
+        if (sheetState !== 'expanded' && lastRoutePoints.length > 1) {
+            fitRoute(lastRoutePoints);
+        }
     }
 
-    function snapAfterDrag(height, velocity) {
-        const anchors = getSheetAnchors();
-        let target = nearestAnchor(height);
-        if (Math.abs(velocity) >= 0.35) {
-            const currentIndex = anchors.findIndex(function (item) { return item.name === target.name; });
-            const direction = velocity > 0 ? 1 : -1;
-            const nextIndex = Math.max(0, Math.min(anchors.length - 1, currentIndex + direction));
-            target = anchors[nextIndex];
+    function onSheetTransitionEnd(event) {
+        if (event.target === sheetElement && event.propertyName === 'height') {
+            finishSheetAnimation();
         }
-        setSheetState(target.name, true);
+    }
+
+    function animateSheetState(state) {
+        if (!sheetElement || isSheetAnimating || state === sheetState) {
+            return;
+        }
+
+        const anchor = (getSheetAnchors().find(function (item) { return item.name === state; }) || getSheetAnchors()[1]);
+        isSheetAnimating = true;
+        sheetState = state;
+        sheetElement.classList.remove('is-sheet-animating');
+        sheetElement.classList.remove('is-collapsed');
+        sheetElement.style.transform = '';
+        setMapInteraction(false);
+        updateSheetAria();
+
+        // Make the form visible before expanding from the collapsed state,
+        // then force a style flush so the following height/padding changes
+        // are animated from the old values.
+        void sheetElement.offsetHeight;
+        sheetElement.classList.add('is-sheet-animating');
+        sheetElement.classList.toggle('is-expanded', state === 'expanded');
+        sheetElement.style.maxHeight = 'none';
+        sheetElement.style.height = anchor.height + 'px';
+        sheetElement.addEventListener('transitionend', onSheetTransitionEnd);
+        trackBannerHeight();
+        sheetAnimationTimeout = window.setTimeout(
+            finishSheetAnimation,
+            prefersReducedMotion ? 30 : 380);
+    }
+
+    function adjacentState(state, direction) {
+        const order = ['collapsed', 'normal', 'expanded'];
+        const index = order.indexOf(state);
+        const nextIndex = index + (direction === 'up' ? 1 : -1);
+        return nextIndex >= 0 && nextIndex < order.length ? order[nextIndex] : null;
     }
 
     function cycleSheetState() {
         const order = ['normal', 'expanded', 'collapsed'];
         const index = order.indexOf(sheetState);
-        setSheetState(order[(index + 1) % order.length], true);
+        animateSheetState(order[(index + 1) % order.length]);
     }
 
     if (sheetHandle) {
         sheetHandle.addEventListener('click', function (event) {
             event.preventDefault();
+            if (isSheetAnimating) {
+                return;
+            }
             if (suppressSheetClick) {
                 suppressSheetClick = false;
                 return;
@@ -248,26 +333,32 @@
             cycleSheetState();
         });
 
-        let dragStartY = 0;
-        let dragStartHeight = 0;
-        let dragStartTime = 0;
-        let lastY = 0;
-        let lastTime = 0;
-        let dragMoved = false;
+        const SWIPE_START_DISTANCE = 8;
+        const SWIPE_THRESHOLD = 28;
+        let startX = 0;
+        let startY = 0;
         let activePointer = null;
 
+        function resetSwipeFeedback() {
+            sheetElement.style.transform = '';
+        }
+
+        function suppressNextClick() {
+            suppressSheetClick = true;
+            window.setTimeout(function () { suppressSheetClick = false; }, 350);
+        }
+
         sheetHandle.addEventListener('pointerdown', function (event) {
+            if (isSheetAnimating) {
+                return;
+            }
             if (event.pointerType === 'mouse' && event.button !== 0) {
                 return;
             }
 
             activePointer = event.pointerId;
-            dragStartY = event.clientY;
-            lastY = event.clientY;
-            dragStartHeight = sheetElement.getBoundingClientRect().height;
-            dragStartTime = performance.now();
-            lastTime = dragStartTime;
-            dragMoved = false;
+            startX = event.clientX;
+            startY = event.clientY;
             try {
                 sheetHandle.setPointerCapture(event.pointerId);
             } catch (error) {
@@ -276,71 +367,90 @@
         });
 
         sheetHandle.addEventListener('pointermove', function (event) {
-            if (activePointer !== event.pointerId) {
+            if (activePointer !== event.pointerId || isSheetAnimating) {
                 return;
             }
 
-            const delta = dragStartY - event.clientY;
-            if (Math.abs(delta) > 5) {
-                dragMoved = true;
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+
+            if (absX > absY && absX > 10) {
+                resetSwipeFeedback();
+                return;
             }
-            lastY = event.clientY;
-            lastTime = performance.now();
-            if (!dragMoved) {
+
+            if (absY <= SWIPE_START_DISTANCE) {
+                resetSwipeFeedback();
+                return;
+            }
+
+            const direction = dy < 0 ? 'up' : 'down';
+            if (!adjacentState(sheetState, direction)) {
+                resetSwipeFeedback();
                 return;
             }
 
             event.preventDefault();
-            isDraggingSheet = true;
-            setMapInteraction(false);
-            const anchors = getSheetAnchors();
-            const minHeight = anchors[0].height;
-            const maxHeight = anchors[2].height;
-            const height = Math.max(minHeight, Math.min(maxHeight, dragStartHeight + delta));
-            sheetElement.style.height = height + 'px';
-            sheetElement.style.maxHeight = 'none';
-            sheetElement.classList.toggle('is-collapsed', height <= minHeight + 2);
-            sheetElement.classList.toggle('is-expanded', height >= maxHeight - 64);
-            if (mapScreen) {
-                mapScreen.style.setProperty('--create-sheet-height', height + 'px');
-            }
+            sheetElement.style.transform = dy < 0
+                ? 'translate(-50%, -8px)'
+                : 'translate(-50%, 8px)';
         });
 
-        function finishDrag(event) {
+        function finishSwipe(event) {
             if (activePointer !== event.pointerId) {
                 return;
             }
 
-            const height = sheetElement.getBoundingClientRect().height;
-            const elapsed = Math.max(1, lastTime - dragStartTime);
-            const velocity = (dragStartY - lastY) / elapsed;
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+            const direction = dy < 0 ? 'up' : 'down';
+            const target = adjacentState(sheetState, direction);
             activePointer = null;
+            resetSwipeFeedback();
+
             try {
                 sheetHandle.releasePointerCapture(event.pointerId);
             } catch (error) {
                 // Ignore release failures.
             }
 
-            if (!dragMoved) {
-                isDraggingSheet = false;
+            if (isSheetAnimating) {
                 return;
             }
 
-            suppressSheetClick = true;
-            window.setTimeout(function () { suppressSheetClick = false; }, 350);
-            isDraggingSheet = false;
-            snapAfterDrag(height, velocity);
+            if (absY > 10 || absX > 10) {
+                suppressNextClick();
+            }
+
+            if (absY >= SWIPE_THRESHOLD && absY > absX && target) {
+                animateSheetState(target);
+            }
         }
 
-        sheetHandle.addEventListener('pointerup', finishDrag);
-        sheetHandle.addEventListener('pointercancel', finishDrag);
+        sheetHandle.addEventListener('pointerup', finishSwipe);
+        sheetHandle.addEventListener('pointercancel', function (event) {
+            if (activePointer !== event.pointerId) {
+                return;
+            }
+            activePointer = null;
+            resetSwipeFeedback();
+            try {
+                sheetHandle.releasePointerCapture(event.pointerId);
+            } catch (error) {
+                // Ignore release failures.
+            }
+        });
     }
 
     window.addEventListener('resize', function () {
-        if (!sheetElement || isDraggingSheet) {
+        if (!sheetElement || isSheetAnimating) {
             return;
         }
-        setSheetState(sheetState, sheetState !== 'expanded');
+        applySheetState(sheetState, sheetState !== 'expanded');
     });
 
     function setTarget(target) {
@@ -711,7 +821,7 @@
     onAddressInput('dropoff');
 
     map.on('click', async function (event) {
-        if (sheetState !== 'normal' || isDraggingSheet) {
+        if (sheetState !== 'normal' || isSheetAnimating) {
             return;
         }
 
@@ -786,7 +896,7 @@
     }
     updateRoute();
     if (sheetElement) {
-        setSheetState('normal', false);
+        applySheetState('normal', false);
     }
 
     if (isPointReady('pickup') && isPointReady('dropoff')) {
